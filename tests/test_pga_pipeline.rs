@@ -51,7 +51,7 @@ fn full_pipeline_pga_to_wgsl() {
         &tokens.iter().map(|(t, _, _)| t.clone()).collect::<Vec<_>>()
     );
     let ctx = geometra_pg::parser::ir::build_operand_context(&ast_for_lower, &sym_table, &op_tracker);
-    let ops = geometra_pg::parser::ir::lower_ast_to_ir_with_context(&ast_for_lower, &ctx);
+    let ops = geometra_pg::parser::ir::lower_ast_to_ir_with_context(&ast_for_lower, &ctx).expect("lowering should succeed");
 
     assert!(!ops.is_empty(), "lower_ast_to_ir_with_context() must produce dense Op sequence");
     assert!(ops.iter().all(|op| matches!(op,
@@ -61,6 +61,7 @@ fn full_pipeline_pga_to_wgsl() {
         | geometra_pg::parser::ir::Op::SandwichPl { .. }
         | geometra_pg::parser::ir::Op::Intersect { .. }
         | geometra_pg::parser::ir::Op::ChainMotors { .. }
+        | geometra_pg::parser::ir::Op::GeomProduct { .. }
     )), "dense scalar label pipeline verified (Op layer produces dense usize indices)");
 
     // Validate grades
@@ -171,7 +172,7 @@ fn ir_lowering_uses_operand_context() {
         &tokens.iter().map(|(t, _, _)| t.clone()).collect::<Vec<_>>()
     );
     let ctx = geometra_pg::parser::ir::build_operand_context(&ast, &sym_table, &op_tracker);
-    let ops = geometra_pg::parser::ir::lower_ast_to_ir_with_context(&ast, &ctx);
+    let ops = geometra_pg::parser::ir::lower_ast_to_ir_with_context(&ast, &ctx).expect("lowering should succeed");
 
     // Verify ops use operand context indices (not hardcoded magic numbers)
     assert_eq!(ops.len(), 1);
@@ -194,7 +195,7 @@ fn grade_validation_passes_for_valid_ops() {
         &tokens.iter().map(|(t, _, _)| t.clone()).collect::<Vec<_>>()
     );
     let ctx = geometra_pg::parser::ir::build_operand_context(&ast, &sym_table, &op_tracker);
-    let ops = geometra_pg::parser::ir::lower_ast_to_ir_with_context(&ast, &ctx);
+    let ops = geometra_pg::parser::ir::lower_ast_to_ir_with_context(&ast, &ctx).expect("lowering should succeed");
 
     for op in &ops {
         assert!(geometra_pg::parser::ir::validate_op_grade(op, &ctx), "valid grades should pass");

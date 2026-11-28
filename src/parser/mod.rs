@@ -369,6 +369,8 @@ pub fn parse_and_lower(input: &str) -> Result<Vec<ir::Op>, String> {
                         }
                     }
                 }
+            } else {
+                i += 1;
             }
         }
         skip
@@ -387,7 +389,7 @@ pub fn parse_and_lower(input: &str) -> Result<Vec<ir::Op>, String> {
     let (_, _sym_table2, op_tracker) = symbol_table::parse_with_symbol_table(&token_refs);
     let ctx = ir::build_operand_context(&ast, &sym_table, &op_tracker);
     
-    let ops = ir::lower_ast_to_ir_with_context(&ast, &ctx);
+    let ops = ir::lower_ast_to_ir_with_context(&ast, &ctx)?;
     for op in &ops {
         if !ir::validate_op_grade(op, &ctx) {
             return Err(format!("grade validation failed for op: {:?}", op));

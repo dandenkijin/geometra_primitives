@@ -98,6 +98,31 @@ impl OperandContext {
     pub fn get_grade(&self, idx: usize) -> Option<Grade> {
         self.slots.get(idx).map(|s| s.grade)
     }
+
+    /// Find the first slot with the given grade.
+    pub fn find_first_of_grade(&self, grade: Grade) -> Option<usize> {
+        self.slots.iter().position(|s| s.grade == grade)
+    }
+
+    /// Find the next slot with the given grade at or after a start index.
+    pub fn find_next_of_grade(&self, start: usize, grade: Grade) -> Option<usize> {
+        self.slots.iter().enumerate().skip(start).find(|(_, s)| s.grade == grade).map(|(i, _)| i)
+    }
+
+    /// Find slots matching the given sequence of grades, in order.
+    pub fn find_slots_by_grade(&self, grades: &[Grade]) -> Result<Vec<usize>, String> {
+        let mut indices = Vec::with_capacity(grades.len());
+        let mut search_start = 0;
+        for &grade in grades {
+            if let Some(idx) = self.find_next_of_grade(search_start, grade) {
+                indices.push(idx);
+                search_start = idx + 1;
+            } else {
+                return Err(format!("no operand found for grade {:?}", grade));
+            }
+        }
+        Ok(indices)
+    }
 }
 
 // Op: dense scalar label execution pipeline (grade-agnostic flat layout; no String allocations)
@@ -109,6 +134,7 @@ pub enum Op {
     SandwichPl { out_idx: usize, m_idx: usize, pl_idx: usize },
     Intersect { out_idx: usize, pl_idx: usize, pt_idx: usize },
     ChainMotors { out_idx: usize, motors: Vec<usize> },
+    GeomProduct { out_idx: usize, p_idx: usize, pt_idx: usize },
 }
 
 pub fn build_operand_context(ast: &PgaAst, sym_table: &SymbolTable, op_tracker: &OperandTracker) -> OperandContext {
@@ -197,98 +223,91 @@ pub fn build_operand_context(ast: &PgaAst, sym_table: &SymbolTable, op_tracker: 
     ctx
 }
 
-pub fn lower_ast_to_ir_with_context(ast: &PgaAst, ctx: &OperandContext) -> Vec<Op> {
+pub fn lower_ast_to_ir_with_context(ast: &PgaAst, ctx: &OperandContext) -> Result<Vec<Op>, String> {
     let mut ops = Vec::new();
 
     match ast {
         PgaAst::Wedge(_, _) => {
-            let p_idx = 0;
-            let q_idx = 1;
-            let out_idx = ctx.slots.len(); // new slot for result
-            ops.push(Op::WedgePlanes { out_idx, p_idx, q_idx });
+            let indices = ctx.find_slots_by_grade(&[Grade::Vector, Grade::Vector])?;
+            let out_idx = ctx.slots.len();
+            ops.push(Op::WedgePlanes { out_idx, p_idx: indices[0], q_idx: indices[1] });
         }
         PgaAst::Vee(_, _) => {
-            let p_idx = 0;
-            let q_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Trivector, Grade::Trivector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::VeePoints { out_idx, p_idx, q_idx });
+            ops.push(Op::VeePoints { out_idx, p_idx: indices[0], q_idx: indices[1] });
         }
         PgaAst::SandwichPoint(_, _) => {
-            let m_idx = 0;
-            let pt_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Motor, Grade::Trivector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::SandwichPt { out_idx, m_idx, pt_idx });
+            ops.push(Op::SandwichPt { out_idx, m_idx: indices[0], pt_idx: indices[1] });
         }
         PgaAst::SandwichPlane(_, _) => {
-            let m_idx = 0;
-            let pl_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Motor, Grade::Vector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::SandwichPl { out_idx, m_idx, pl_idx });
+            ops.push(Op::SandwichPl { out_idx, m_idx: indices[0], pl_idx: indices[1] });
         }
         PgaAst::IntersectPlanePoint(_, _) => {
-            let pl_idx = 0;
-            let pt_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Vector, Grade::Trivector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx, pt_idx });
+            ops.push(Op::Intersect { out_idx, pl_idx: indices[0], pt_idx: indices[1] });
         }
         PgaAst::Chain(motors) => {
-            let motor_indices: Vec<usize> = (0..motors.len()).collect();
+            let grades: Vec<Grade> = (0..motors.len()).map(|_| Grade::Motor).collect();
+            let motor_indices = ctx.find_slots_by_grade(&grades)?;
             let out_idx = ctx.slots.len();
             ops.push(Op::ChainMotors { out_idx, motors: motor_indices });
         }
         PgaAst::Rotor(_) => {
-            let m_idx = 0;
+            // Rotor produces a motor output, just adds motor operand
+            let m_idx = ctx.find_first_of_grade(Grade::Motor).unwrap_or(0);
             let out_idx = ctx.slots.len();
-            ops.push(Op::SandwichPt { out_idx, m_idx, pt_idx: 1 }); // rotor as motor
+            // Rotor is a special case - it's a motor operation
+            ops.push(Op::ChainMotors { out_idx, motors: vec![m_idx] });
         }
         PgaAst::GeomProduct(_, _) => {
-            let p_idx = 0;
-            let pt_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Vector, Grade::Trivector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx: p_idx, pt_idx });
+            ops.push(Op::GeomProduct { out_idx, p_idx: indices[0], pt_idx: indices[1] });
         }
         PgaAst::PointLineIntersect(_, _) => {
-            let pt_idx = 0;
-            let ln_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Trivector, Grade::Bivector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx: ln_idx, pt_idx });
+            ops.push(Op::Intersect { out_idx, pl_idx: indices[1], pt_idx: indices[0] });
         }
         PgaAst::MotorChain(motors) => {
-            let motor_indices: Vec<usize> = (0..motors.len()).collect();
+            let grades: Vec<Grade> = (0..motors.len()).map(|_| Grade::Motor).collect();
+            let motor_indices = ctx.find_slots_by_grade(&grades)?;
             let out_idx = ctx.slots.len();
             ops.push(Op::ChainMotors { out_idx, motors: motor_indices });
         }
         PgaAst::RedundancyMetric(_) => {
-            let m_idx = 0;
+            let m_idx = ctx.find_first_of_grade(Grade::Motor).unwrap_or(0);
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx: m_idx, pt_idx: 1 }); // scalar output
+            ops.push(Op::Intersect { out_idx, pl_idx: m_idx, pt_idx: m_idx });
         }
         PgaAst::SphereIntersectPlane(_, _, _) => {
-            let pt_idx = 0;
-            let pl_idx = 2;
+            let indices = ctx.find_slots_by_grade(&[Grade::Trivector, Grade::Scalar, Grade::Vector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx, pt_idx });
+            ops.push(Op::Intersect { out_idx, pl_idx: indices[2], pt_idx: indices[0] });
         }
         PgaAst::SphereIntersectSphere(_, _, _, _) => {
-            let pt1_idx = 0;
-            let pt2_idx = 2;
+            let indices = ctx.find_slots_by_grade(&[Grade::Trivector, Grade::Scalar, Grade::Trivector, Grade::Scalar])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx: pt1_idx, pt_idx: pt2_idx });
+            ops.push(Op::Intersect { out_idx, pl_idx: indices[0], pt_idx: indices[2] });
         }
         PgaAst::Projection(_, _) => {
-            let a_idx = 0;
-            let b_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Vector, Grade::Vector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::Intersect { out_idx, pl_idx: a_idx, pt_idx: b_idx });
+            ops.push(Op::Intersect { out_idx, pl_idx: indices[0], pt_idx: indices[1] });
         }
         PgaAst::Rejection(_, _) => {
-            let a_idx = 0;
-            let b_idx = 1;
+            let indices = ctx.find_slots_by_grade(&[Grade::Vector, Grade::Vector])?;
             let out_idx = ctx.slots.len();
-            ops.push(Op::VeePoints { out_idx, p_idx: a_idx, q_idx: b_idx });
+            ops.push(Op::VeePoints { out_idx, p_idx: indices[0], q_idx: indices[1] });
         }
         PgaAst::Pseudoscalar(_) => {
-            let p_idx = 0;
+            let p_idx = ctx.find_first_of_grade(Grade::Scalar).unwrap_or(0);
             let out_idx = ctx.slots.len();
             ops.push(Op::Intersect { out_idx, pl_idx: p_idx, pt_idx: p_idx });
         }
@@ -296,7 +315,7 @@ pub fn lower_ast_to_ir_with_context(ast: &PgaAst, ctx: &OperandContext) -> Vec<O
             // Line literal produces no op, just defines operand
         }
     }
-    ops
+    Ok(ops)
 }
 
 // Grade mask validation: branchless scalar arithmetic for each Op variant.
@@ -330,6 +349,10 @@ pub fn validate_op_grade(op: &Op, ctx: &OperandContext) -> bool {
         }
         Op::ChainMotors { motors, .. } => {
             motors.iter().all(|&idx| matches!(ctx.get_grade(idx), Some(Grade::Motor)))
+        }
+        Op::GeomProduct { p_idx, pt_idx, .. } => {
+            matches!(ctx.get_grade(*p_idx), Some(Grade::Vector)) &&
+            matches!(ctx.get_grade(*pt_idx), Some(Grade::Trivector))
         }
     }
 }
