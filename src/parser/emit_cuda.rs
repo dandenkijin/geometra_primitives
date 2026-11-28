@@ -48,7 +48,7 @@ pub fn emit_cuda(node: &PgaAst) -> String {
             "__device__ float point_line_intersect_cuda(float4 p, float4 pt) {\n    return p.x * pt.x + p.y * pt.y + p.z * pt.z + p.w * pt.w;\n}".to_string()
         }
         PgaAst::MotorChain(_) => {
-            let n = 1; // single coupling for emission demonstration (dense scalar arithmetic)
+            let _n = 1; // single coupling for emission demonstration (dense scalar arithmetic)
             format!(
                 "__device__ float4 motor_chain_unrolled_cuda(float4 dir, float4 mom, int steps) {{\n    float r = dir.x; float ux = dir.y; float uy = dir.z; float uz = dir.w;\n    float vx = mom.x; float vy = mom.y; float vz = mom.z; float pw = mom.w;\n    // Full dual-quaternion translation: v = v1*r2 + r1*v2 + u1×v2 + v1×u2\n    float u1_cross_v2_x = uy * vz - uz * vy;\n    float u1_cross_v2_y = uz * vx - ux * vz;\n    float u1_cross_v2_z = ux * vy - uy * vx;\n    float v1_cross_u2_x = vy * uz - vz * uy;\n    float v1_cross_u2_y = vz * ux - vx * uz;\n    float v1_cross_u2_z = vx * uy - vy * ux;\n    float vx_new = r * vx + vx * r + u1_cross_v2_x + v1_cross_u2_x;\n    float vy_new = r * vy + vy * r + u1_cross_v2_y + v1_cross_u2_y;\n    float vz_new = r * vz + vz * r + u1_cross_v2_z + v1_cross_u2_z;\n    float pw_new = pw + pw + r * pw - r * pw;\n    return make_float4(r, ux, uy, uz);\n}}"
             )

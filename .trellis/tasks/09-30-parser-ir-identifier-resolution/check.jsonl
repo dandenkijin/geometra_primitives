@@ -1,0 +1,7 @@
+{"file": ".trellis/tasks/09-30-parser-ir-identifier-resolution/prd.md", "reason": "Verify each Acceptance Criterion: check/test pass, real values, no hardcoded slots, no geometry regressions"}
+{"file": ".trellis/tasks/09-30-parser-ir-identifier-resolution/implement.md", "reason": "Confirm every phase checklist item actually landed in code"}
+{"file": "tests/test_pga_pipeline.rs", "reason": "New tests: named operands + validate_op_grade rejection"}
+{"file": "src/parser/ir.rs", "reason": "Check grade-based slots replaced hardcoded p_idx=0,q_idx=1"}
+{"file": "src/parser/mod.rs", "reason": "Check no PgaToken::Ident(_) zero placeholders remain"}
+{"file": "src/parser/symbol_table.rs", "reason": "Check symbol table survives pipeline into OperandContext"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Check forbidden patterns and zero-alloc/branchless intent"}

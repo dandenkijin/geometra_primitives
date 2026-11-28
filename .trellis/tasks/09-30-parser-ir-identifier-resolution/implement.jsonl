@@ -1,0 +1,14 @@
+{"file": ".trellis/tasks/09-30-parser-ir-identifier-resolution/prd.md", "reason": "Requirements: identifier resolution, operand-aware slots, semantic Op fixes, acceptance criteria"}
+{"file": ".trellis/tasks/09-30-parser-ir-identifier-resolution/design.md", "reason": "Technical design: parse() signature change, OperandContext grade lookup, Op::GeomProduct"}
+{"file": ".trellis/tasks/09-30-parser-ir-identifier-resolution/implement.md", "reason": "Ordered phase checklist: symbol table values, parser threading, ir lowering rewrite, tests"}
+{"file": "src/parser/mod.rs", "reason": "Parse pipeline: thread &SymbolTable through parse/helpers, resolve Ident to values"}
+{"file": "src/parser/symbol_table.rs", "reason": "SymbolTable value storage + resolve_plane/point/line/motor/scalar"}
+{"file": "src/parser/ir.rs", "reason": "OperandContext grade lookup, Op::GeomProduct, rewrite lower_ast_to_ir_with_context, validate_op_grade"}
+{"file": "src/parser/ast.rs", "reason": "AST variants referenced by lowering (no change expected)"}
+{"file": "src/parser/emit.rs", "reason": "CPU emission must handle new Op::GeomProduct"}
+{"file": "src/parser/emit_cuda.rs", "reason": "CUDA emission must handle new Op::GeomProduct"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Backend quality standards and forbidden patterns"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Error type conventions for parser error strings with line/col"}
+{"file": ".trellis/spec/backend/directory-structure.md", "reason": "Module organization and file layout"}
+{"file": ".trellis/spec/guides/code-reuse-thinking-guide.md", "reason": "Reuse patterns before adding new code"}
+{"file": ".trellis/spec/guides/cross-layer-thinking-guide.md", "reason": "Cross-layer data flow: parser -> IR -> emit"}

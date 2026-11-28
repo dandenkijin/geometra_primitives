@@ -2,6 +2,11 @@
 use geometra_pg::*;
 use geometra_pg::parser::ast::PgaAst;
 use geometra_pg::parser::token::PgaToken;
+use geometra_pg::parser::symbol_table::SymbolTable;
+
+fn empty_sym_table() -> SymbolTable {
+    SymbolTable::new()
+}
 
 #[test]
 fn full_pipeline_pga_to_wgsl() {
@@ -39,7 +44,7 @@ fn full_pipeline_pga_to_wgsl() {
     let shader = geometra_pg::parser::emit::emit_wgsl(&ast_wedge);
 
     // End-to-end pipeline verification: tokenize -> parse -> lower_ast_to_ir_with_context -> emission contracts
-    let _ast_from_parse = geometra_pg::parser::parse(tokens.clone()).expect("parse() must return PgaAst for valid .pga syntax");
+    let _ast = geometra_pg::parser::parse(tokens.clone(), &empty_sym_table()).expect("parse() must return PgaAst for valid .pga syntax");
 
     // Build operand context and lower with context
     let (ast_for_lower, sym_table, op_tracker) = geometra_pg::parser::symbol_table::parse_with_symbol_table(
@@ -100,7 +105,7 @@ fn parse_extracts_real_operands() {
     // Test that parse() extracts actual operands, not placeholders
     let syntax = "wedge Plane 1.0 2.0 3.0 4.0 Plane 5.0 6.0 7.0 8.0";
     let tokens = geometra_pg::parser::token::tokenize(syntax);
-    let ast = geometra_pg::parser::parse(tokens).expect("parse should succeed");
+    let ast = geometra_pg::parser::parse(tokens, &empty_sym_table()).expect("parse should succeed");
     match ast {
         PgaAst::Wedge(p, q) => {
             // Verify actual parsed values, not hardcoded placeholders
@@ -115,7 +120,7 @@ fn parse_extracts_real_operands() {
 fn parse_point_line_intersect() {
     let syntax = "point_line_intersect Point 1.0 2.0 3.0 1.0 Line 1.0 0.0 0.0 0.0 0.0 1.0";
     let tokens = geometra_pg::parser::token::tokenize(syntax);
-    let ast = geometra_pg::parser::parse(tokens).expect("parse should succeed");
+    let ast = geometra_pg::parser::parse(tokens, &empty_sym_table()).expect("parse should succeed");
     match ast {
         PgaAst::PointLineIntersect(pt, ln) => {
             assert_eq!(pt.to_array(), [1.0, 2.0, 3.0, 1.0]);
@@ -131,7 +136,7 @@ fn parse_point_line_intersect() {
 fn parse_sphere_intersect_plane() {
     let syntax = "sphere_intersect_plane Point 0.0 0.0 0.0 1.0 1.0 Plane 0.0 0.0 1.0 0.0";
     let tokens = geometra_pg::parser::token::tokenize(syntax);
-    let ast = geometra_pg::parser::parse(tokens).expect("parse should succeed");
+    let ast = geometra_pg::parser::parse(tokens, &empty_sym_table()).expect("parse should succeed");
     match ast {
         PgaAst::SphereIntersectPlane(center, radius, plane) => {
             assert_eq!(center.to_array(), [0.0, 0.0, 0.0, 1.0]);
@@ -146,7 +151,7 @@ fn parse_sphere_intersect_plane() {
 fn parse_sphere_intersect_sphere() {
     let syntax = "sphere_intersect_sphere Point 0.0 0.0 0.0 1.0 1.0 Point 3.0 0.0 0.0 1.0 1.0";
     let tokens = geometra_pg::parser::token::tokenize(syntax);
-    let ast = geometra_pg::parser::parse(tokens).expect("parse should succeed");
+    let ast = geometra_pg::parser::parse(tokens, &empty_sym_table()).expect("parse should succeed");
     match ast {
         PgaAst::SphereIntersectSphere(c1, r1, c2, r2) => {
             assert_eq!(c1.to_array(), [0.0, 0.0, 0.0, 1.0]);
@@ -203,4 +208,39 @@ fn parse_and_lower_integration() {
     let ops = geometra_pg::parser::parse_and_lower(syntax).expect("parse_and_lower should succeed");
     assert!(!ops.is_empty());
     assert_eq!(ops.len(), 1);
+}
+
+#[test]
+fn parse_named_operands() {
+    // Test that named operands (identifiers) are resolved through symbol table
+    let syntax = "let p = Plane 1.0 2.0 3.0 4.0; let q = Plane 5.0 6.0 7.0 8.0; wedge p q";
+    let ops = geometra_pg::parser::parse_and_lower(syntax).expect("named operand parse should succeed");
+    assert_eq!(ops.len(), 1);
+}
+
+#[test]
+fn parse_missing_identifier_errors() {
+    // Test that missing identifiers produce an error
+    let syntax = "wedge p q";
+    let result = geometra_pg::parser::parse_and_lower(syntax);
+    assert!(result.is_err(), "missing identifiers should error");
+}
+
+#[test]
+fn parse_with_symbol_table_resolves_values() {
+    // Test that parse_with_symbol_table resolves identifiers correctly
+    let syntax = "let p = Plane 1.0 2.0 3.0 4.0; let q = Plane 5.0 6.0 7.0 8.0; wedge p q";
+    let tokens = geometra_pg::parser::token::tokenize(syntax);
+    let token_refs: Vec<_> = tokens.iter().map(|(t, _, _)| t.clone()).collect();
+    
+    // Build symbol table from let bindings
+    let mut sym_table = geometra_pg::parser::symbol_table::SymbolTable::new();
+    geometra_pg::parser::populate_symbol_table_from_lets(&token_refs, &mut sym_table).unwrap();
+    
+    // Verify the symbol table has the correct values
+    assert!(sym_table.label_count() >= 2, "symbol table should have 2+ labels");
+    let p = sym_table.resolve_plane("p").expect("p should resolve to plane");
+    assert_eq!(p.to_array(), [1.0, 2.0, 3.0, 4.0]);
+    let q = sym_table.resolve_plane("q").expect("q should resolve to plane");
+    assert_eq!(q.to_array(), [5.0, 6.0, 7.0, 8.0]);
 }
