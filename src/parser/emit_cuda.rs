@@ -1,5 +1,50 @@
 use super::ast::PgaAst;
+use crate::ir::{ClassicalIR, ClassicalOp};
 
+/// New emission from ClassicalIR (branchless SIMD ops)
+pub fn emit_cuda_from_classical(ir: &ClassicalIR) -> String {
+    let mut out = String::new();
+    out.push_str("// Generated from ClassicalIR (branchless SIMD)\n");
+    out.push_str("__global__ void kernel() {\n");
+    
+    for op in &ir.ops {
+        out.push_str(&format!("    // {:?}\n", op));
+        match op {
+            ClassicalOp::Fma { dst, a, b, c } => {
+                out.push_str(&format!("    // FMA r{} = r{} * r{} + r{}\n", dst.0, a.0, b.0, c.0));
+            }
+            ClassicalOp::Add { dst, a, b } => {
+                out.push_str(&format!("    // ADD r{} = r{} + r{}\n", dst.0, a.0, b.0));
+            }
+            ClassicalOp::Sub { dst, a, b } => {
+                out.push_str(&format!("    // SUB r{} = r{} - r{}\n", dst.0, a.0, b.0));
+            }
+            ClassicalOp::Mul { dst, a, b } => {
+                out.push_str(&format!("    // MUL r{} = r{} * r{}\n", dst.0, a.0, b.0));
+            }
+            ClassicalOp::Shuffle { dst, src, mask } => {
+                out.push_str(&format!("    // SHUFFLE r{} = r{} (mask={:#x})\n", dst.0, src.0, mask));
+            }
+            ClassicalOp::Load { dst, addr } => {
+                out.push_str(&format!("    // LOAD r{} = [{:#x}]\n", dst.0, addr));
+            }
+            ClassicalOp::Store { src, addr } => {
+                out.push_str(&format!("    // STORE [{:#x}] = r{}\n", addr, src.0));
+            }
+            ClassicalOp::Const { dst, val } => {
+                out.push_str(&format!("    // CONST r{} = {:?}\n", dst.0, val));
+            }
+            ClassicalOp::Nop => {
+                out.push_str("    // NOP\n");
+            }
+        }
+    }
+    
+    out.push_str("}\n");
+    out
+}
+
+/// Legacy emission from PgaAst (for backward compatibility)
 pub fn emit_cuda(node: &PgaAst) -> String {
     match node {
         PgaAst::Wedge(_, _) => {

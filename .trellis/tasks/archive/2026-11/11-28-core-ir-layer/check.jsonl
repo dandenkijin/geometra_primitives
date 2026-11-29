@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Verify branchless arithmetic, zero allocations, dense SIMD in all new IR code"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Verify error handling conventions in DAG build/lowering"}
+{"file": "src/parser/ir.rs", "reason": "Verify new IR layer integrates with existing grade validation"}
+{"file": "src/parser/mod.rs", "reason": "Verify parse_and_lower integration produces same emission output"}
+{"file": "tests/test_pga_pipeline.rs", "reason": "Verify all existing pipeline tests pass with new IR layer"}
+{"file": "tests/test_pga.rs", "reason": "Verify geometric correctness preserved through new IR"}

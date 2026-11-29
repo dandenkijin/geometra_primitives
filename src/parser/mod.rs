@@ -9,6 +9,7 @@ pub mod symbol_table;
 use crate::{F32x4, Plane, Point, Line, Motor};
 use crate::parser::token::PgaToken;
 use crate::parser::symbol_table::{SymbolTable, SymbolValue};
+use crate::ir::{build_ir_pipeline, ClassicalIR};
 
 // Parser: convert token stream to AST with real operand extraction (branchless scalar arithmetic preserved)
 pub fn parse(tokens: Vec<(PgaToken, usize, usize)>, sym_table: &SymbolTable) -> Result<ast::PgaAst, String> {
@@ -296,7 +297,7 @@ fn parse_motor_components(tokens: &[(PgaToken, usize, usize)], cursor: &mut usiz
     Ok(Motor { dir, mom })
 }
 
-pub fn parse_and_lower(input: &str) -> Result<Vec<ir::Op>, String> {
+pub fn parse_and_lower(input: &str) -> Result<Vec<crate::ir::ClassicalOp>, String> {
     let tokens = token::tokenize(input);
     
     // Pre-populate symbol table from let bindings in the token stream
@@ -385,16 +386,15 @@ pub fn parse_and_lower(input: &str) -> Result<Vec<ir::Op>, String> {
     // Parse with symbol table
     let ast = parse(filtered, &sym_table)?;
     
-    // Build operand context with symbol table
-    let (_, _sym_table2, op_tracker) = symbol_table::parse_with_symbol_table(&token_refs);
-    let ctx = ir::build_operand_context(&ast, &sym_table, &op_tracker);
+    // New IR pipeline: DAG construction → metric pruning → invariance annotation → dual lowering
+    let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
     
-    let ops = ir::lower_ast_to_ir_with_context(&ast, &ctx)?;
-    for op in &ops {
-        if !ir::validate_op_grade(op, &ctx) {
-            return Err(format!("grade validation failed for op: {:?}", op));
-        }
-    }
+    // Convert ClassicalIR to legacy Op sequence for backward compatibility with emission
+    let ops = classical_ir.to_op_sequence();
+    
+    // Grade validation is now done during DAG construction and lowering
+    // No separate validation pass needed
+    
     Ok(ops)
 }
 

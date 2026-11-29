@@ -12,6 +12,7 @@ pub type Point = f32x4;  // Grade 3: x,y,z,w (Odd)
 
 pub mod parser;
 pub mod database;
+pub mod ir;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Line {

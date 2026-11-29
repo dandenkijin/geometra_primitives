@@ -1,0 +1,11 @@
+{"file": ".trellis/spec/backend/parser-ir-pipeline.md", "reason": "Existing parser/IR pipeline conventions, grade-based slot finding, Op variants, validation rules"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Branchless arithmetic, zero allocations, dense SIMD conventions"}
+{"file": "src/parser/ir.rs", "reason": "Current IR lowering implementation (lower_ast_to_ir_with_context, validate_op_grade)"}
+{"file": "src/parser/ast.rs", "reason": "PgaAst variants that map to GeomOp"}
+{"file": "src/parser/mod.rs", "reason": "parse_and_lower integration point, symbol table threading"}
+{"file": "src/parser/emit.rs", "reason": "Current WGSL emission per AST variant"}
+{"file": "src/parser/emit_cuda.rs", "reason": "Current CUDA emission per AST variant"}
+{"file": "src/lib.rs", "reason": "Geometric primitive types (Plane, Point, Line, Motor), core geometric ops"}
+{"file": "src/database/ladybug.rs", "reason": "LadybugDB integration for dependency tracking"}
+{"file": "src/database/tiledb.rs", "reason": "TileDB integration for telemetry/forecasting"}
+{"file": "src/database/forecast.rs", "reason": "Forecasting engine contract (read-only, branchless)"}
