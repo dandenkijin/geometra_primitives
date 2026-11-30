@@ -302,11 +302,32 @@ pub fn parse_and_lower(input: &str) -> Result<Vec<crate::ir::ClassicalOp>, Strin
     
     // Pre-populate symbol table from let bindings in the token stream
     let mut sym_table = symbol_table::SymbolTable::new();
-    let token_refs: Vec<_> = tokens.iter().map(|(t, _, _)| t.clone()).collect();
+    let token_refs: Vec<PgaToken> = tokens.iter().map(|(t, _, _)| t.clone()).collect();
     populate_symbol_table_from_lets(&token_refs, &mut sym_table)?;
     
     // Filter out let-binding tokens, keeping only geometric operations
-    // A let-binding is: Let Ident Eq (<value tokens>) SemiColon
+    let filtered = filter_lets(&tokens, &sym_table)?;
+    
+    // Parse with symbol table
+    let ast = parse(filtered, &sym_table)?;
+    
+    // New IR pipeline: DAG construction → metric pruning → invariance annotation → dual lowering
+    let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
+    
+    // Convert ClassicalIR to legacy Op sequence for backward compatibility with emission
+    let ops = classical_ir.to_op_sequence();
+    
+    // Grade validation is now done during DAG construction and lowering
+    // No separate validation pass needed
+    
+    Ok(ops)
+}
+
+/// Filter out let-binding tokens, keeping only geometric operations
+/// A let-binding is: Let Ident Eq (<value tokens>) SemiColon
+pub fn filter_lets(tokens: &[(PgaToken, usize, usize)], sym_table: &SymbolTable) -> Result<Vec<(PgaToken, usize, usize)>, String> {
+    let token_refs: Vec<PgaToken> = tokens.iter().map(|(t, _, _)| t.clone()).collect();
+    
     let keep: Vec<bool> = {
         let mut skip = vec![false; token_refs.len()];
         let mut i = 0;
@@ -383,19 +404,7 @@ pub fn parse_and_lower(input: &str) -> Result<Vec<crate::ir::ClassicalOp>, Strin
         .map(|(idx, (t, l, c))| (t.clone(), *l, *c))
         .collect();
     
-    // Parse with symbol table
-    let ast = parse(filtered, &sym_table)?;
-    
-    // New IR pipeline: DAG construction → metric pruning → invariance annotation → dual lowering
-    let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
-    
-    // Convert ClassicalIR to legacy Op sequence for backward compatibility with emission
-    let ops = classical_ir.to_op_sequence();
-    
-    // Grade validation is now done during DAG construction and lowering
-    // No separate validation pass needed
-    
-    Ok(ops)
+    Ok(filtered)
 }
 
 /// Scan token stream for `let ident = value` patterns and populate symbol table

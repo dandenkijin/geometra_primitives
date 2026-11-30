@@ -1,0 +1,6 @@
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Verify branchless, zero-allocation, SIMD in x86_64 emission"}
+{"file": ".trellis/spec/backend/error-handling.md", "reason": "Verify CLI error handling conventions"}
+{"file": "src/ir/lower_classical.rs", "reason": "Verify ClassicalIR structure matches x86_64 emission expectations"}
+{"file": "src/parser/mod.rs", "reason": "Verify parse_and_lower integration works with binary"}
+{"file": "tests/test_pga_pipeline.rs", "reason": "Verify existing tests still pass after binary integration"}
+{"file": "tests/test_pga.rs", "reason": "Verify geometric correctness preserved"}

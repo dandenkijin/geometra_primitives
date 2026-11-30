@@ -1,0 +1,9 @@
+{"file": "src/ir/lower_classical.rs", "reason": "ClassicalIR, ClassicalOp, Reg definitions that x86_64 backend will emit"}
+{"file": "src/ir/mod.rs", "reason": "build_ir_pipeline, ClassicalIR exports for main.rs"}
+{"file": "src/parser/mod.rs", "reason": "parse_and_lower, tokenize for main.rs input processing"}
+{"file": "src/ir/multivector.rs", "reason": "Multivector layout (64 bytes, 4×f32x4) for x86_64 memory mapping"}
+{"file": "src/ir/dag.rs", "reason": "GeomDag, GeomNode for result formatting in runtime"}
+{"file": "src/parser/ast.rs", "reason": "PgaAst variants for test coverage"}
+{"file": "Cargo.toml", "reason": "Add [[bin]], cranelift deps, release profile"}
+{"file": ".trellis/spec/backend/parser-ir-pipeline.md", "reason": "Existing IR pipeline conventions"}
+{"file": ".trellis/spec/backend/quality-guidelines.md", "reason": "Branchless, zero-allocation, SIMD conventions"}
