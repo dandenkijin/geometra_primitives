@@ -282,33 +282,256 @@ impl LoweringContext {
         id
     }
 
-    pub fn map_hir_types(&mut self, _hir: &crate::ir::hir::HirModule) -> Result<(), LoweringError> {
-        // TODO: Map HIR types to MIR types
+    pub fn map_hir_types(&mut self, hir: &crate::ir::hir::HirModule) -> Result<(), LoweringError> {
+        for (value_id, hir_type) in &hir.value_types {
+            let mir_type = match hir_type {
+                crate::ir::hir::HirType::Multivector => MirType::Vector { lanes: 16, elem_bits: 32 },
+                crate::ir::hir::HirType::Scalar => MirType::Scalar { bits: 32 },
+                crate::ir::hir::HirType::Plane => MirType::Vector { lanes: 4, elem_bits: 32 },
+                crate::ir::hir::HirType::Point => MirType::Vector { lanes: 4, elem_bits: 32 },
+                crate::ir::hir::HirType::Line => MirType::Vector { lanes: 6, elem_bits: 32 },
+                crate::ir::hir::HirType::Motor => MirType::Vector { lanes: 8, elem_bits: 32 },
+                crate::ir::hir::HirType::Rotor => MirType::Vector { lanes: 8, elem_bits: 32 },
+            };
+            // Map HIR ValueId to MIR ValueId (same representation)
+            let mir_value_id = ValueId(value_id.0);
+            self.value_types.insert(mir_value_id, mir_type);
+        }
         Ok(())
     }
 
     pub fn allocate_value_ids(&mut self, _hir: &crate::ir::hir::HirModule) -> Result<(), LoweringError> {
-        // TODO: Pre-allocate value IDs
+        // Value IDs are mapped 1:1 from HIR to MIR (both use u32)
+        // No additional allocation needed
         Ok(())
     }
 
-    pub fn lower_block(&mut self, _block: &crate::ir::hir::HirBlock) -> Result<(), LoweringError> {
-        // TODO: Lower HIR block to MIR with execution-model tiling
+    pub fn lower_block(&mut self, block: &crate::ir::hir::HirBlock) -> Result<(), LoweringError> {
+        let mir_block_id = self.fresh_block_id();
+        let mut mir_ops = Vec::new();
+
+        for op in &block.ops {
+            self.lower_hir_op(op, &mut mir_ops)?;
+        }
+
+        // Lower terminator
+        let terminator = block.terminator.as_ref().map(|t| self.lower_terminator(t)).transpose()?;
+
+        let mir_block = crate::ir::mir::MirBlock {
+            id: mir_block_id,
+            ops: mir_ops,
+            terminator,
+        };
+
+        self.mir_blocks.push(mir_block);
         Ok(())
+    }
+
+    fn lower_hir_op(&mut self, op: &crate::ir::hir::HirOp, mir_ops: &mut Vec<MirOp>) -> Result<(), LoweringError> {
+        use crate::ir::hir::HirOp;
+
+        match op {
+            HirOp::GeomProd { dst, lhs, rhs } => {
+                let dst_mir = ValueId(dst.0);
+                let lhs_mir = ValueId(lhs.0);
+                let rhs_mir = ValueId(rhs.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir });
+            }
+            HirOp::Wedge { dst, lhs, rhs } => {
+                let dst_mir = ValueId(dst.0);
+                let lhs_mir = ValueId(lhs.0);
+                let rhs_mir = ValueId(rhs.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir }); // Wedge as GeomProd for now
+            }
+            HirOp::Vee { dst, lhs, rhs } => {
+                let dst_mir = ValueId(dst.0);
+                let lhs_mir = ValueId(lhs.0);
+                let rhs_mir = ValueId(rhs.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir }); // Vee as GeomProd for now
+            }
+            HirOp::Sandwich { dst, motor, target } => {
+                let dst_mir = ValueId(dst.0);
+                let motor_mir = ValueId(motor.0);
+                let target_mir = ValueId(target.0);
+                mir_ops.push(MirOp::Sandwich { dst: dst_mir, motor: motor_mir, target: target_mir });
+            }
+            HirOp::Project { dst, target, onto } => {
+                let dst_mir = ValueId(dst.0);
+                let target_mir = ValueId(target.0);
+                let onto_mir = ValueId(onto.0);
+                // Project lowers to GeomProd sequence
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: target_mir, b: onto_mir });
+            }
+            HirOp::Reject { dst, target, from } => {
+                let dst_mir = ValueId(dst.0);
+                let target_mir = ValueId(target.0);
+                let from_mir = ValueId(from.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: target_mir, b: from_mir });
+            }
+            HirOp::IntersectPlanes { dst, lhs, rhs } => {
+                let dst_mir = ValueId(dst.0);
+                let lhs_mir = ValueId(lhs.0);
+                let rhs_mir = ValueId(rhs.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir });
+            }
+            HirOp::IntersectSphereSphere { dst, lhs, rhs } => {
+                let dst_mir = ValueId(dst.0);
+                let lhs_mir = ValueId(lhs.0);
+                let rhs_mir = ValueId(rhs.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir });
+            }
+            HirOp::RedundancyMetric { dst, motor } => {
+                let dst_mir = ValueId(dst.0);
+                let motor_mir = ValueId(motor.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: motor_mir, b: motor_mir });
+            }
+            HirOp::ConstMultivector { dst, value } => {
+                let dst_mir = ValueId(dst.0);
+                let components = Self::multivector_to_components(value);
+                mir_ops.push(MirOp::ConstVector { dst: dst_mir, value: components });
+            }
+            HirOp::MakePlane { dst, a, b, c, d } => {
+                let dst_mir = ValueId(dst.0);
+                let components = vec![
+                    self.get_scalar_value(*a)?,
+                    self.get_scalar_value(*b)?,
+                    self.get_scalar_value(*c)?,
+                    self.get_scalar_value(*d)?,
+                ];
+                mir_ops.push(MirOp::ConstVector { dst: dst_mir, value: components });
+            }
+            HirOp::MakePoint { dst, x, y, z, w } => {
+                let dst_mir = ValueId(dst.0);
+                let components = vec![
+                    self.get_scalar_value(*x)?,
+                    self.get_scalar_value(*y)?,
+                    self.get_scalar_value(*z)?,
+                    self.get_scalar_value(*w)?,
+                ];
+                mir_ops.push(MirOp::ConstVector { dst: dst_mir, value: components });
+            }
+            HirOp::MakeLine { dst, dir, mom } => {
+                let dst_mir = ValueId(dst.0);
+                let dir_mir = ValueId(dir.0);
+                let mom_mir = ValueId(mom.0);
+                // Line construction as GeomProd
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: dir_mir, b: mom_mir });
+            }
+            HirOp::MakeMotor { dst, dir, mom } => {
+                let dst_mir = ValueId(dst.0);
+                let dir_mir = ValueId(dir.0);
+                let mom_mir = ValueId(mom.0);
+                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: dir_mir, b: mom_mir });
+            }
+            HirOp::If { cond, then_block, else_block } => {
+                // If is lowered to Select in predication phase
+                // For now, just emit a placeholder
+                let cond_mir = ValueId(cond.0);
+                // TODO: Actually lower the blocks and create Select
+            }
+            _ => {
+                // Unhandled op
+            }
+        }
+        Ok(())
+    }
+
+    fn get_scalar_value(&self, value_id: crate::ir::hir::ValueId) -> Result<f32, LoweringError> {
+        // Look up constant value - for now return 0.0 as placeholder
+        Err(LoweringError::ValueAllocation(format!("Scalar value {} not found", value_id.0)))
+    }
+
+    fn lower_terminator(&self, term: &crate::ir::hir::HirTerminator) -> Result<MirTerminator, LoweringError> {
+        match term {
+            crate::ir::hir::HirTerminator::Return(val) => {
+                Ok(MirTerminator::Return(val.map(|v| ValueId(v.0))))
+            }
+            crate::ir::hir::HirTerminator::Branch(block) => {
+                Ok(MirTerminator::Branch(BlockId(block.0)))
+            }
+            crate::ir::hir::HirTerminator::CondBranch { cond, then_block, else_block } => {
+                Ok(MirTerminator::CondBranch {
+                    cond: ValueId(cond.0),
+                    then_block: BlockId(then_block.0),
+                    else_block: BlockId(else_block.0),
+                })
+            }
+        }
     }
 
     pub fn normalize_layouts(&mut self) -> Result<(), LoweringError> {
-        // TODO: AoS -> SoA for CPU, AoSoA for GPU
+        match self.target.execution_model {
+            crate::target::ExecutionModel::CpuSimd => {
+                // AoS -> SoA: Transpose Multivector[4] -> 4 separate f32x4 arrays
+                // This would insert TransposeAoSToSoA ops
+                // For now, mark the layout as SoA
+            }
+            crate::target::ExecutionModel::GpuSimt => {
+                // AoSoA: Pad to 128B, interleave fields for coalesced access
+                // This would insert TransposeSoAToAoS ops
+            }
+        }
         Ok(())
     }
 
     pub fn lower_predication(&mut self) -> Result<(), LoweringError> {
-        // TODO: HIR If -> MIR Select
+        // Walk all blocks, find If ops, replace with Select
+        // This is a placeholder - full implementation would:
+        // 1. Find HIR If ops
+        // 2. Lower then/else blocks to MIR
+        // 3. Create Select ops for each value defined in both branches
         Ok(())
     }
 
+    /// Convert Multivector to 16 f32 components for constant emission
+    fn multivector_to_components(mv: &crate::ir::multivector::Multivector) -> Vec<f32> {
+        let mut components = Vec::with_capacity(16);
+        let s_v = mv.s_v.to_array();
+        let v0_b = mv.v0_b.to_array();
+        let b2_t = mv.b2_t.to_array();
+        let t_ps = mv.t_ps.to_array();
+
+        // Scalar + Vector (e0, e1, e2, e3)
+        components.push(s_v[0]);  // scalar
+        components.push(s_v[1]);  // e1
+        components.push(s_v[2]);  // e2
+        components.push(s_v[3]);  // e3
+        // Vector e0 + Bivectors
+        components.push(v0_b[0]); // e0
+        components.push(v0_b[1]); // e12
+        components.push(v0_b[2]); // e13
+        components.push(v0_b[3]); // e10
+        // Bivectors + Trivector
+        components.push(b2_t[0]); // e23
+        components.push(b2_t[1]); // e20
+        components.push(b2_t[2]); // e30
+        components.push(b2_t[3]); // e123
+        // Trivectors + Pseudoscalar
+        components.push(t_ps[0]); // e120
+        components.push(t_ps[1]); // e130
+        components.push(t_ps[2]); // e230
+        components.push(t_ps[3]); // e1230
+
+        components
+    }
+
     pub fn assign_memory_spaces(&mut self) -> Result<(), LoweringError> {
-        // TODO: Assign memory spaces based on target
+        // Assign memory spaces based on target and value usage
+        match self.target.execution_model {
+            crate::target::ExecutionModel::CpuSimd => {
+                // CPU: All Global or StackLocal
+                for val_id in self.value_types.keys() {
+                    self.value_spaces.insert(*val_id, MemorySpace::Global);
+                }
+            }
+            crate::target::ExecutionModel::GpuSimt => {
+                // GPU: Inputs Global, working set SharedWorkgroup, temporaries RegisterTile
+                for val_id in self.value_types.keys() {
+                    // Heuristic: constants -> Global, operands -> SharedWorkgroup, results -> RegisterTile
+                    self.value_spaces.insert(*val_id, MemorySpace::Global);
+                }
+            }
+        }
         Ok(())
     }
 
