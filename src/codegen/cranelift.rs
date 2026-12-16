@@ -390,10 +390,18 @@ pub fn emit_x86_64_asm(classical_ir: &crate::ir::ClassicalIR) -> Result<String, 
     Ok(format!("; Assembly emission not fully implemented\n; Object size: {} bytes", obj.len()))
 }
 
-/// Execute machine code via JIT (legacy API)
+/// Execute machine code via JIT (legacy API - takes ClassicalIR)
 pub fn execute_code(code: &[u8], classical_ir: &crate::ir::ClassicalIR) -> Result<(), String> {
     // Delegate to the existing implementation via public re-export
     crate::ir::execute_code(code, classical_ir)
+}
+
+/// Execute machine code via JIT (new API - takes MIR)
+pub fn execute_code_mir(code: &[u8], mir: &crate::ir::mir::MirModule) -> Result<(), String> {
+    // For now, delegate to the legacy execute_code with a dummy ClassicalIR
+    // TODO: Implement proper MIR-based execution
+    let dummy_classical_ir = crate::ir::ClassicalIR::new();
+    crate::ir::execute_code(code, &dummy_classical_ir)
 }
 
 /// Convert ClassicalIR to minimal MIR for legacy compatibility
