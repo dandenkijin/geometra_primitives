@@ -310,21 +310,79 @@ impl LoweringContext {
         let mir_block_id = self.fresh_block_id();
         let mut mir_ops = Vec::new();
 
+        // Lower HIR ops to MIR ops
         for op in &block.ops {
             self.lower_hir_op(op, &mut mir_ops)?;
         }
+
+        // Apply execution-model tiling
+        let tiled_ops = self.apply_tiling(mir_ops)?;
 
         // Lower terminator
         let terminator = block.terminator.as_ref().map(|t| self.lower_terminator(t)).transpose()?;
 
         let mir_block = crate::ir::mir::MirBlock {
             id: mir_block_id,
-            ops: mir_ops,
+            ops: tiled_ops,
             terminator,
         };
 
         self.mir_blocks.push(mir_block);
         Ok(())
+    }
+
+    /// Apply execution-model tiling (SimdBlock for CPU, WarpTile for GPU)
+    fn apply_tiling(&mut self, ops: Vec<MirOp>) -> Result<Vec<MirOp>, LoweringError> {
+        match self.target.execution_model {
+            crate::target::ExecutionModel::CpuSimd => {
+                // CPU: Wrap in SimdBlock for SIMD vectorization
+                let simd_width = self.target.lanes_per_vector();
+                let simd_block_id = self.fresh_block_id();
+                
+                let simd_block_op = MirOp::SimdBlock {
+                    body: simd_block_id,
+                    simd_width: self.target.lanes_per_vector(),
+                    lane_mask: None,
+                };
+                
+                // Create the inner block with the original ops
+                let simd_block = crate::ir::mir::MirBlock {
+                    id: simd_block_id,
+                    ops,
+                    terminator: None,
+                };
+                self.mir_blocks.push(simd_block);
+                
+                Ok(vec![simd_block_op])
+            }
+            crate::target::ExecutionModel::GpuSimt => {
+                // GPU: Wrap in WarpTile for warp-level execution
+                let warp_tile_id = self.fresh_block_id();
+                let lane_id = self.fresh_value_id();
+                let warp_id = self.fresh_value_id();
+                
+                // Add lane_id and warp_id as const values
+                let lane_const = MirOp::ConstScalar { dst: lane_id, value: 0.0 };
+                let warp_const = MirOp::ConstScalar { dst: warp_id, value: 0.0 };
+                
+                let warp_tile = MirOp::WarpTile {
+                    body: warp_tile_id,
+                    tile_size: 32, // Standard warp size
+                    lane_id,
+                    warp_id,
+                };
+                
+                // Create the inner block with the original ops
+                let warp_block = crate::ir::mir::MirBlock {
+                    id: warp_tile_id,
+                    ops,
+                    terminator: None,
+                };
+                self.mir_blocks.push(warp_block);
+                
+                Ok(vec![lane_const, warp_const, warp_tile])
+            }
+        }
     }
 
     fn lower_hir_op(&mut self, op: &crate::ir::hir::HirOp, mir_ops: &mut Vec<MirOp>) -> Result<(), LoweringError> {
