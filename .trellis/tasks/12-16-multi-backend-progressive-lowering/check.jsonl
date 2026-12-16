@@ -1,0 +1,5 @@
+{"file": "src/ir/dag.rs", "reason": "Existing GeomDag/GeomOp foundation for HIR"}
+{"file": "src/ir/backend/x86_64/implementation.rs", "reason": "Existing Cranelift backend to migrate"}
+{"file": "src/ir/lower_classical.rs", "reason": "Existing DAG -> ClassicalIR lowering"}
+{"file": "src/main.rs", "reason": "CLI entry point for --target integration"}
+{"file": "src/ir/multivector.rs", "reason": "16-coefficient Multivector type used throughout"}

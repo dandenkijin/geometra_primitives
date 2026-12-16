@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/12-16-multi-backend-progressive-lowering/prd.md", "reason": "Requirements and acceptance criteria"}
+{"file": ".trellis/tasks/12-16-multi-backend-progressive-lowering/design.md", "reason": "Technical design with module structure, HIR/MIR specs, lowering pipeline"}
+{"file": ".trellis/tasks/12-16-multi-backend-progressive-lowering/implement.md", "reason": "Phased implementation plan with validation commands"}
