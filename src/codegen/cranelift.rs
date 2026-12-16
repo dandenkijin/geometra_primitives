@@ -662,4 +662,47 @@ mod tests {
         let result = emitter.emit_module(&mir, &target);
         assert!(result.is_ok());
     }
+
+    #[test]
+    fn test_cranelift_verification() {
+        // Emit a simple MIR module and verify the generated Cranelift IR
+        let mut mir = MirModule {
+            blocks: vec![],
+            entry: BlockId(0),
+            value_types: HashMap::new(),
+            value_spaces: HashMap::new(),
+            target: TargetMachineDescriptor::x86_64_avx2(),
+        };
+        
+        let mut block = MirBlock {
+            id: BlockId(0),
+            ops: vec![
+                MirOp::ConstVector { dst: ValueId(0), value: vec![1.0, 2.0, 3.0, 4.0] },
+                MirOp::ConstVector { dst: ValueId(1), value: vec![5.0, 6.0, 7.0, 8.0] },
+                MirOp::Fma { dst: ValueId(2), a: ValueId(0), b: ValueId(1), c: ValueId(0), pred: None },
+            ],
+            terminator: Some(MirTerminator::Return(None)),
+        };
+        
+        mir.value_types.insert(ValueId(0), MirType::Vector { lanes: 4, elem_bits: 32 });
+        mir.value_types.insert(ValueId(1), MirType::Vector { lanes: 4, elem_bits: 32 });
+        mir.value_types.insert(ValueId(2), MirType::Vector { lanes: 4, elem_bits: 32 });
+        mir.value_spaces.insert(ValueId(0), MemorySpace::Global);
+        mir.value_spaces.insert(ValueId(1), MemorySpace::Global);
+        mir.value_spaces.insert(ValueId(2), MemorySpace::Global);
+        mir.blocks.push(block);
+        
+        let target = TargetMachineDescriptor::x86_64_avx2();
+        let mut emitter = CraneliftEmitter;
+        let obj = emitter.emit_module(&mir, &target).unwrap();
+        
+        // Verify the emitted object is valid ELF
+        assert!(!obj.is_empty());
+        
+        // Verify it has ELF magic number
+        assert_eq!(&obj[0..4], &[0x7f, b'E', b'L', b'F']);
+        
+        // TODO: Full Cranelift verification would require parsing the object
+        // and running cranelift_codegen::verify_function on each function
+    }
 }
