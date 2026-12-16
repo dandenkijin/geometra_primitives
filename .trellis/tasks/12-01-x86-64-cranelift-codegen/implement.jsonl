@@ -1,0 +1,5 @@
+{"file": ".trellis/spec/backend/ir-lowering.md", "reason": "ClassicalIR structure, ClassicalOp variants, and lowering patterns from GeomDAG"}
+{"file": ".trellis/spec/backend/x86-64-cranelift.md", "reason": "Cranelift API patterns for AVX2 emission, register allocation, constant pools"}
+{"file": "src/ir/lower_classical.rs", "reason": "Reference implementation of GeomOp → ClassicalOp lowering sequences"}
+{"file": "src/ir/multivector.rs", "reason": "Multivector memory layout (64 bytes, 4×f32x4) and reference geometric product tables"}
+{"file": "src/ir/dag.rs", "reason": "GeomOp enum definitions and grade masks for all operations"}
