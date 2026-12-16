@@ -1,15 +1,18 @@
 // Geometra x86_64 Binary — CLI Entry Point
 // Parses .pga, lowers to ClassicalIR, emits x86_64 machine code, executes.
+// Supports three-tier pipeline: HIR -> MIR -> BackendEmitter (Cranelift, WGSL, CUDA, Clang)
 
 use clap::Parser;
 use geometra_pg::{
     parser::{parse_and_lower, token::tokenize},
-    ir::{build_ir_pipeline, ClassicalIR, emit_x86_64, emit_x86_64_asm, execute_code},
+    ir::{build_ir_pipeline, ClassicalIR, emit_x86_64, emit_x86_64_asm, execute_code, build_mir_pipeline},
+    target::TargetMachineDescriptor,
+    codegen::{BackendEmitter, CraneliftEmitter},
     parser::symbol_table::SymbolTable,
 };
 
 #[derive(Parser, Debug)]
-#[command(name = "geometra", version, about = "Geometra PGA Compiler — x86_64 Backend")]
+#[command(name = "geometra", version, about = "Geometra PGA Compiler — Multi-Backend Progressive Lowering")]
 struct Args {
     /// Input .pga file (or "-" for stdin)
     #[arg(default_value = "-")]
@@ -18,6 +21,10 @@ struct Args {
     /// Emission mode
     #[arg(short, long, default_value = "exec", value_enum)]
     emit: EmitMode,
+
+    /// Target backend
+    #[arg(short, long, default_value = "avx2", value_enum)]
+    target: TargetBackend,
 
     /// Optimization level (0-3)
     #[arg(short, long, default_value = "2")]
@@ -32,6 +39,40 @@ enum EmitMode {
     Ir,
     /// Print x86_64 assembly
     Asm,
+    /// Print HIR ops
+    Hir,
+    /// Print MIR ops
+    Mir,
+}
+
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+enum TargetBackend {
+    /// x86_64 AVX2 (Cranelift)
+    Avx2,
+    /// x86_64 AVX-512 (Cranelift)
+    Avx512,
+    /// AArch64 NEON (Cranelift)
+    Neon,
+    /// WebGPU WGSL
+    Wgsl,
+    /// NVIDIA CUDA SM 8.9
+    Cuda,
+}
+
+impl TargetBackend {
+    fn to_descriptor(&self) -> TargetMachineDescriptor {
+        match self {
+            TargetBackend::Avx2 => TargetMachineDescriptor::x86_64_avx2(),
+            TargetBackend::Avx512 => TargetMachineDescriptor::x86_64_avx512(),
+            TargetBackend::Neon => TargetMachineDescriptor::aarch64_neon(),
+            TargetBackend::Wgsl => TargetMachineDescriptor::gpu_wgsl_default(),
+            TargetBackend::Cuda => TargetMachineDescriptor::gpu_cuda_sm89(),
+        }
+    }
+
+    fn is_gpu(&self) -> bool {
+        matches!(self, TargetBackend::Wgsl | TargetBackend::Cuda)
+    }
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -54,22 +95,48 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let filtered = geometra_pg::parser::filter_lets(&token_tuples, &sym_table)?;
     let ast = geometra_pg::parser::parse(filtered, &sym_table)?;
 
-    // Build IR pipeline: AST -> DAG -> prune -> annotate -> dual lowering
-    let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
+    let target = args.target.to_descriptor();
 
     match args.emit {
         EmitMode::Ir => {
+            // ClassicalIR pipeline (legacy)
+            let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
             for op in &classical_ir.ops {
                 println!("{:?}", op);
             }
         }
+        EmitMode::Hir => {
+            // HIR pipeline
+            let mut hir = geometra_pg::ir::build_hir_from_ast(&ast, &sym_table);
+            geometra_pg::ir::hir::passes::run_all_passes(&mut hir);
+            println!("{}", hir.pretty_print());
+        }
+        EmitMode::Mir => {
+            // MIR pipeline
+            let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
+            println!("{}", mir.pretty_print());
+        }
         EmitMode::Asm => {
-            let asm = emit_x86_64_asm(&classical_ir)?;
-            print!("{}", asm);
+            if args.target.is_gpu() {
+                eprintln!("Assembly emission not supported for GPU targets");
+                std::process::exit(1);
+            }
+            let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
+            let mut emitter = CraneliftEmitter;
+            let asm = emitter.emit_module(&mir, &target)?;
+            print!("{}", String::from_utf8_lossy(&asm));
         }
         EmitMode::Exec => {
-            let code = emit_x86_64(&classical_ir)?;
-            execute_code(&code, &classical_ir)?;
+            if args.target.is_gpu() {
+                eprintln!("Execution not supported for GPU targets yet");
+                std::process::exit(1);
+            }
+            // Use new MIR -> Cranelift pipeline
+            let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
+            let mut emitter = CraneliftEmitter;
+            let code = emitter.emit_module(&mir, &target)?;
+            // Reuse the already-built MIR
+            geometra_pg::codegen::cranelift::execute_code_mir(&code, &mir)?;
         }
     }
     Ok(())
