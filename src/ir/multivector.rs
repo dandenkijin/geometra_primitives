@@ -2,7 +2,7 @@
 // Basis: 1 scalar + 4 vector + 6 bivector + 4 trivector + 1 pseudoscalar = 16 coefficients
 // Layout: 4 × f32x4 = 64 bytes exactly, #[repr(C, align(64))]
 
-use core::simd::f32x4;
+use std::simd::f32x4;
 use crate::{Plane, Point, Line, Motor};
 
 #[repr(C, align(64))]

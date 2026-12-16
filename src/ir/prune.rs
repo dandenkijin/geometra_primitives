@@ -210,7 +210,7 @@ fn create_translation_only(motor: &Multivector, target: &Multivector) -> GeomNod
     // Translation components in motor t_ps: [vx, vy, vz, pw]
     // Point in target t_ps: [x, y, z, w]
     // Result: [x+vx, y+vy, z+vz, w] (for w=1)
-    new_mv.t_ps = core::simd::f32x4::from_array([
+    new_mv.t_ps = std::simd::f32x4::from_array([
         target_arr[12] + motor_arr[12],
         target_arr[13] + motor_arr[13],
         target_arr[14] + motor_arr[14],

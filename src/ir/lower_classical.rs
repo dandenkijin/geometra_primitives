@@ -2,7 +2,7 @@
 // Branchless ARM Cortex-M7 SIMD (f32x4) code generation
 // Zero-allocation, TCM/DTCM layout, direct register allocation
 
-use core::simd::f32x4;
+use std::simd::f32x4;
 use crate::ir::dag::{GeomDag, GeomNode, GeomOp, NodeId, Invariance, LatencyClass, BackendHint};
 use crate::ir::multivector::Multivector;
 

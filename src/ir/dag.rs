@@ -2,7 +2,7 @@
 // Nodes = GeomOp, Edges = multivector flow
 // Branchless topological sort, zero allocations in hot paths
 
-use core::simd::f32x4;
+use std::simd::f32x4;
 use crate::{Plane, Point, Line, Motor};
 use crate::parser::ast::PgaAst;
 use crate::parser::symbol_table::SymbolTable;
