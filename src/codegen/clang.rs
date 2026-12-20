@@ -30,18 +30,10 @@ impl BackendEmitter for ClangEmitter {
             }
         }
 
-        // TODO: Implement MIR -> C with vector extensions
-        // - Emit: typedef float f32x4 __attribute__((ext_vector_type(4), aligned(16)));
-        // - Emit: __attribute__((aligned(64))) on buffers
-        // - Emit: #pragma clang loop vectorize(enable) interleave(count=4)
-        // - Map MirOp::Fma -> __builtin_fma / vector intrinsics
-        // - Map SimdBlock -> vectorized loops
-
-        let mut out = String::new();
-        out.push_str("// Clang/LLVM emission not yet implemented\n");
-        out.push_str(&format!("// Target: {}\n", target));
-        out.push_str("// TODO: Implement MIR -> C with vector extensions\n");
-        Ok(out)
+        // Clang backend is not yet implemented. Return error for all ops.
+        Err(ClangError::Codegen(
+            "Clang backend not yet implemented".to_string(),
+        ))
     }
 
     fn target_features(&self) -> TargetFeatures {
@@ -60,6 +52,7 @@ pub enum ClangError {
     InvalidMIR(String),
     Validation(BackendValidationError),
     Codegen(String),
+    UnsupportedOperation(String),
 }
 
 impl fmt::Display for ClangError {
@@ -68,6 +61,7 @@ impl fmt::Display for ClangError {
             ClangError::InvalidMIR(msg) => write!(f, "Invalid MIR: {msg}"),
             ClangError::Validation(err) => write!(f, "Validation error: {err}"),
             ClangError::Codegen(msg) => write!(f, "Codegen error: {msg}"),
+            ClangError::UnsupportedOperation(msg) => write!(f, "Unsupported operation: {msg}"),
         }
     }
 }

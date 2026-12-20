@@ -21,18 +21,10 @@ impl BackendEmitter for WgslEmitter {
     ) -> Result<String, WgslError> {
         self.validate_module(module, target)?;
 
-        // TODO: Implement MIR -> WGSL lowering
-        // - Map MirOp::Fma -> fma(a, b, c)
-        // - Map Load/Store Global -> var<storage> / var<uniform>
-        // - Map SharedWorkgroup -> var<workgroup>
-        // - Map WarpTile -> @workgroup_size(32) + subgroup ops
-        // - Map ParallelFor (GpuWorkgroups) -> dispatch grid dimensions
-
-        let mut out = String::new();
-        out.push_str("// WGSL emission not yet implemented\n");
-        out.push_str(&format!("// Target: {}\n", target));
-        out.push_str("// TODO: Implement MIR -> WGSL lowering\n");
-        Ok(out)
+        // WGSL backend is not yet implemented. Return error for all ops.
+        Err(WgslError::Codegen(
+            "WGSL backend not yet implemented".to_string(),
+        ))
     }
 
     fn target_features(&self) -> TargetFeatures {
@@ -51,6 +43,7 @@ pub enum WgslError {
     InvalidMIR(String),
     Validation(BackendValidationError),
     Codegen(String),
+    UnsupportedOperation(String),
 }
 
 impl fmt::Display for WgslError {
@@ -59,6 +52,7 @@ impl fmt::Display for WgslError {
             WgslError::InvalidMIR(msg) => write!(f, "Invalid MIR: {msg}"),
             WgslError::Validation(err) => write!(f, "Validation error: {err}"),
             WgslError::Codegen(msg) => write!(f, "Codegen error: {msg}"),
+            WgslError::UnsupportedOperation(msg) => write!(f, "Unsupported operation: {msg}"),
         }
     }
 }

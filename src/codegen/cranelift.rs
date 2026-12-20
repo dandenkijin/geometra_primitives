@@ -315,7 +315,13 @@ fn emit_mir_op(
         | MirOp::Barrier { .. }
         | MirOp::TransposeAoSToSoA { .. }
         | MirOp::TransposeSoAToAoS { .. }
-        | MirOp::WarpTile { .. } => {
+        | MirOp::WarpTile { .. }
+        | MirOp::Wedge { .. }
+        | MirOp::Vee { .. }
+        | MirOp::Project { .. }
+        | MirOp::Reject { .. }
+        | MirOp::IntersectPlanes { .. }
+        | MirOp::IntersectSphereSphere { .. } => {
             return Err(format!("Operation {:?} not supported in Cranelift backend", op));
         }
     }

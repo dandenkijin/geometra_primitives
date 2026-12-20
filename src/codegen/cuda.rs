@@ -21,18 +21,10 @@ impl BackendEmitter for CudaEmitter {
     ) -> Result<String, CudaError> {
         self.validate_module(module, target)?;
 
-        // TODO: Implement MIR -> CUDA lowering
-        // - Map MirOp::Fma -> __fmaf_rn(a, b, c) or PTX fma.rn.f32
-        // - Map Load/Store Global -> global memory pointers
-        // - Map SharedWorkgroup -> __shared__ memory
-        // - Map WarpTile -> __syncwarp() + __shfl_sync()
-        // - Map ParallelFor (GpuWorkgroups) -> <<<grid, block>>>
-
-        let mut out = String::new();
-        out.push_str("// CUDA emission not yet implemented\n");
-        out.push_str(&format!("// Target: {}\n", target));
-        out.push_str("// TODO: Implement MIR -> CUDA lowering\n");
-        Ok(out)
+        // CUDA backend is not yet implemented. Return error for all ops.
+        Err(CudaError::Codegen(
+            "CUDA backend not yet implemented".to_string(),
+        ))
     }
 
     fn target_features(&self) -> TargetFeatures {
@@ -51,6 +43,7 @@ pub enum CudaError {
     InvalidMIR(String),
     Validation(BackendValidationError),
     Codegen(String),
+    UnsupportedOperation(String),
 }
 
 impl fmt::Display for CudaError {
@@ -59,6 +52,7 @@ impl fmt::Display for CudaError {
             CudaError::InvalidMIR(msg) => write!(f, "Invalid MIR: {msg}"),
             CudaError::Validation(err) => write!(f, "Validation error: {err}"),
             CudaError::Codegen(msg) => write!(f, "Codegen error: {msg}"),
+            CudaError::UnsupportedOperation(msg) => write!(f, "Unsupported operation: {msg}"),
         }
     }
 }

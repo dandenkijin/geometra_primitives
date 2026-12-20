@@ -89,8 +89,13 @@ pub enum MirOp {
 
     // PGA-specific intrinsics (lowered from HIR ops)
     GeomProd { dst: ValueId, a: ValueId, b: ValueId },
+    Wedge { dst: ValueId, a: ValueId, b: ValueId },
+    Vee { dst: ValueId, a: ValueId, b: ValueId },
     Sandwich { dst: ValueId, motor: ValueId, target: ValueId },
-    // ... other PGA ops as explicit MIR intrinsics
+    Project { dst: ValueId, target: ValueId, onto: ValueId },
+    Reject { dst: ValueId, target: ValueId, from: ValueId },
+    IntersectPlanes { dst: ValueId, a: ValueId, b: ValueId },
+    IntersectSphereSphere { dst: ValueId, a: ValueId, b: ValueId },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -383,13 +388,13 @@ impl LoweringContext {
                 let dst_mir = ValueId(dst.0);
                 let lhs_mir = ValueId(lhs.0);
                 let rhs_mir = ValueId(rhs.0);
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir }); // Wedge as GeomProd for now
+                mir_ops.push(MirOp::Wedge { dst: dst_mir, a: lhs_mir, b: rhs_mir });
             }
             HirOp::Vee { dst, lhs, rhs } => {
                 let dst_mir = ValueId(dst.0);
                 let lhs_mir = ValueId(lhs.0);
                 let rhs_mir = ValueId(rhs.0);
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir }); // Vee as GeomProd for now
+                mir_ops.push(MirOp::Vee { dst: dst_mir, a: lhs_mir, b: rhs_mir });
             }
             HirOp::Sandwich { dst, motor, target } => {
                 let dst_mir = ValueId(dst.0);
@@ -401,26 +406,25 @@ impl LoweringContext {
                 let dst_mir = ValueId(dst.0);
                 let target_mir = ValueId(target.0);
                 let onto_mir = ValueId(onto.0);
-                // Project lowers to GeomProd sequence
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: target_mir, b: onto_mir });
+                mir_ops.push(MirOp::Project { dst: dst_mir, target: target_mir, onto: onto_mir });
             }
             HirOp::Reject { dst, target, from } => {
                 let dst_mir = ValueId(dst.0);
                 let target_mir = ValueId(target.0);
                 let from_mir = ValueId(from.0);
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: target_mir, b: from_mir });
+                mir_ops.push(MirOp::Reject { dst: dst_mir, target: target_mir, from: from_mir });
             }
             HirOp::IntersectPlanes { dst, lhs, rhs } => {
                 let dst_mir = ValueId(dst.0);
                 let lhs_mir = ValueId(lhs.0);
                 let rhs_mir = ValueId(rhs.0);
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir });
+                mir_ops.push(MirOp::IntersectPlanes { dst: dst_mir, a: lhs_mir, b: rhs_mir });
             }
             HirOp::IntersectSphereSphere { dst, lhs, rhs } => {
                 let dst_mir = ValueId(dst.0);
                 let lhs_mir = ValueId(lhs.0);
                 let rhs_mir = ValueId(rhs.0);
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: lhs_mir, b: rhs_mir });
+                mir_ops.push(MirOp::IntersectSphereSphere { dst: dst_mir, a: lhs_mir, b: rhs_mir });
             }
             HirOp::RedundancyMetric { dst, motor } => {
                 let dst_mir = ValueId(dst.0);
