@@ -393,10 +393,69 @@ pub mod passes {
     pub fn dead_code_elimination(hir: &mut HirModule) -> bool {
         let mut used = HashSet::new();
 
-        // Mark terminator returns as used
+        // Mark terminator returns as used.
+        // Return(None) means "no explicit return value" — conservatively keep
+        // all operations since we cannot determine which values are needed.
         for block in &hir.blocks {
-            if let Some(HirTerminator::Return(Some(val))) = &block.terminator {
-                used.insert(*val);
+            match &block.terminator {
+                Some(HirTerminator::Return(Some(val))) => {
+                    used.insert(*val);
+                }
+                Some(HirTerminator::Return(None)) => {
+                    // Conservatively mark all destination values in this block as used
+                    for op in &block.ops {
+                        let dst = match op {
+                            HirOp::GeomProd { dst, .. }
+                            | HirOp::Wedge { dst, .. }
+                            | HirOp::Vee { dst, .. }
+                            | HirOp::Sandwich { dst, .. }
+                            | HirOp::RotorFromBivector { dst, .. }
+                            | HirOp::MotorFromLineAngle { dst, .. }
+                            | HirOp::MotorChain { dst, .. }
+                            | HirOp::Project { dst, .. }
+                            | HirOp::Reject { dst, .. }
+                            | HirOp::IntersectPlanes { dst, .. }
+                            | HirOp::IntersectSpherePlane { dst, .. }
+                            | HirOp::IntersectSphereSphere { dst, .. }
+                            | HirOp::RedundancyMetric { dst, .. }
+                            | HirOp::ConstMultivector { dst, .. }
+                            | HirOp::MakePlane { dst, .. }
+                            | HirOp::MakePoint { dst, .. }
+                            | HirOp::MakeLine { dst, .. }
+                            | HirOp::MakeMotor { dst, .. }
+                            | HirOp::If { cond: dst, .. } => *dst,
+                        };
+                        used.insert(dst);
+                    }
+                }
+                Some(HirTerminator::Branch(_)) | Some(HirTerminator::CondBranch { .. }) | None => {
+                    // Branches and missing terminators: mark all destinations as used
+                    // since control flow may reach any of them
+                    for op in &block.ops {
+                        let dst = match op {
+                            HirOp::GeomProd { dst, .. }
+                            | HirOp::Wedge { dst, .. }
+                            | HirOp::Vee { dst, .. }
+                            | HirOp::Sandwich { dst, .. }
+                            | HirOp::RotorFromBivector { dst, .. }
+                            | HirOp::MotorFromLineAngle { dst, .. }
+                            | HirOp::MotorChain { dst, .. }
+                            | HirOp::Project { dst, .. }
+                            | HirOp::Reject { dst, .. }
+                            | HirOp::IntersectPlanes { dst, .. }
+                            | HirOp::IntersectSpherePlane { dst, .. }
+                            | HirOp::IntersectSphereSphere { dst, .. }
+                            | HirOp::RedundancyMetric { dst, .. }
+                            | HirOp::ConstMultivector { dst, .. }
+                            | HirOp::MakePlane { dst, .. }
+                            | HirOp::MakePoint { dst, .. }
+                            | HirOp::MakeLine { dst, .. }
+                            | HirOp::MakeMotor { dst, .. }
+                            | HirOp::If { cond: dst, .. } => *dst,
+                        };
+                        used.insert(dst);
+                    }
+                }
             }
         }
 

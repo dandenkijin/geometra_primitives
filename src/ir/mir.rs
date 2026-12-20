@@ -335,25 +335,9 @@ impl LoweringContext {
     fn apply_tiling(&mut self, ops: Vec<MirOp>) -> Result<Vec<MirOp>, LoweringError> {
         match self.target.execution_model {
             crate::target::ExecutionModel::CpuSimd => {
-                // CPU: Wrap in SimdBlock for SIMD vectorization
-                let simd_width = self.target.lanes_per_vector();
-                let simd_block_id = self.fresh_block_id();
-                
-                let simd_block_op = MirOp::SimdBlock {
-                    body: simd_block_id,
-                    simd_width: self.target.lanes_per_vector(),
-                    lane_mask: None,
-                };
-                
-                // Create the inner block with the original ops
-                let simd_block = crate::ir::mir::MirBlock {
-                    id: simd_block_id,
-                    ops,
-                    terminator: None,
-                };
-                self.mir_blocks.push(simd_block);
-                
-                Ok(vec![simd_block_op])
+                // CPU: Cranelift handles f32x4 SIMD natively through its type system,
+                // so no explicit SimdBlock wrapping is needed. Return ops as-is.
+                Ok(ops)
             }
             crate::target::ExecutionModel::GpuSimt => {
                 // GPU: Wrap in WarpTile for warp-level execution

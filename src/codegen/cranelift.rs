@@ -398,10 +398,81 @@ pub fn execute_code(code: &[u8], classical_ir: &crate::ir::ClassicalIR) -> Resul
 
 /// Execute machine code via JIT (new API - takes MIR)
 pub fn execute_code_mir(code: &[u8], mir: &crate::ir::mir::MirModule) -> Result<(), String> {
-    // For now, delegate to the legacy execute_code with a dummy ClassicalIR
-    // TODO: Implement proper MIR-based execution
-    let dummy_classical_ir = crate::ir::ClassicalIR::new();
-    crate::ir::execute_code(code, &dummy_classical_ir)
+    // Build a ClassicalIR from the MIR module so execute_code has
+    // accurate information about the operations for buffer preparation.
+    let classical_ir = mir_to_classical_ir(mir);
+    crate::ir::execute_code(code, &classical_ir)
+}
+
+/// Convert a MIR module to a ClassicalIR for legacy execute_code compatibility.
+fn mir_to_classical_ir(mir: &crate::ir::mir::MirModule) -> crate::ir::ClassicalIR {
+    use crate::ir::ClassicalOp;
+    use crate::ir::Reg;
+
+    let mut ir = crate::ir::ClassicalIR::new();
+
+    for block in &mir.blocks {
+        for op in &block.ops {
+            match op {
+                crate::ir::mir::MirOp::Fma { dst, a, b, c, .. } => {
+                    ir.ops.push(ClassicalOp::Fma {
+                        dst: Reg(dst.0 as u8),
+                        a: Reg(a.0 as u8),
+                        b: Reg(b.0 as u8),
+                        c: Reg(c.0 as u8),
+                    });
+                }
+                crate::ir::mir::MirOp::Add { dst, a, b, .. } => {
+                    ir.ops.push(ClassicalOp::Add {
+                        dst: Reg(dst.0 as u8),
+                        a: Reg(a.0 as u8),
+                        b: Reg(b.0 as u8),
+                    });
+                }
+                crate::ir::mir::MirOp::Sub { dst, a, b, .. } => {
+                    ir.ops.push(ClassicalOp::Sub {
+                        dst: Reg(dst.0 as u8),
+                        a: Reg(a.0 as u8),
+                        b: Reg(b.0 as u8),
+                    });
+                }
+                crate::ir::mir::MirOp::Mul { dst, a, b, .. } => {
+                    ir.ops.push(ClassicalOp::Mul {
+                        dst: Reg(dst.0 as u8),
+                        a: Reg(a.0 as u8),
+                        b: Reg(b.0 as u8),
+                    });
+                }
+                crate::ir::mir::MirOp::Load { dst, .. } => {
+                    ir.ops.push(ClassicalOp::Load {
+                        dst: Reg(dst.0 as u8),
+                        addr: 0,
+                    });
+                }
+                crate::ir::mir::MirOp::Store { src, .. } => {
+                    ir.ops.push(ClassicalOp::Store {
+                        src: Reg(src.0 as u8),
+                        addr: 0,
+                    });
+                }
+                crate::ir::mir::MirOp::ConstVector { dst, value, .. } => {
+                    let mut arr = [0.0f32; 4];
+                    for (i, v) in value.iter().enumerate().take(4) {
+                        arr[i] = *v;
+                    }
+                    ir.ops.push(ClassicalOp::Const {
+                        dst: Reg(dst.0 as u8),
+                        val: arr,
+                    });
+                }
+                _ => {
+                    // Skip ops without a direct ClassicalIR equivalent
+                }
+            }
+        }
+    }
+
+    ir
 }
 
 /// Convert ClassicalIR to minimal MIR for legacy compatibility
