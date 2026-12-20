@@ -1,0 +1,6 @@
+{"file": ".trellis/tasks/12-19-fix-verified-implementation-problems/prd.md", "reason": "Requirements and acceptance criteria for all P0/P1/P2 fixes"}
+{"file": ".trellis/tasks/12-19-p0-hir-execution-preservation/prd.md", "reason": "P0 HIR execution preservation requirements"}
+{"file": ".trellis/tasks/12-19-p1-geometric-semantics/prd.md", "reason": "P1 geometric semantics requirements"}
+{"file": ".trellis/tasks/12-19-p1-backend-honesty/prd.md", "reason": "P1 backend honesty requirements"}
+{"file": ".trellis/tasks/12-19-p1-database-behavior/prd.md", "reason": "P1 database behavior requirements"}
+{"file": ".trellis/tasks/12-19-p2-ir-integrity/prd.md", "reason": "P2 IR integrity requirements"}

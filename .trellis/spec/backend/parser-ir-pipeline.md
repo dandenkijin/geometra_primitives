@@ -237,6 +237,220 @@ let indices = ctx.find_slots_by_grade(&[Grade::Vector, Grade::Vector])?;
 
 ---
 
+## HIR Dead-Code Elimination
+
+### Contract
+
+`dead_code_elimination` must preserve all operations whose values contribute to the block's terminator return value. When the terminator is `Return(None)`, all operations in the block are conservatively kept — there is no explicit return value to trace backward from.
+
+### Implementation
+
+```rust
+// CORRECT: Return(None) conservatively keeps all ops
+Some(HirTerminator::Return(None)) => {
+    for op in &block.ops {
+        let dst = match op {
+            HirOp::GeomProd { dst, .. } => *dst,
+            HirOp::Wedge { dst, .. } => *dst,
+            // ... all other op variants
+            HirOp::If { cond: dst, .. } => *dst,
+        };
+        used.insert(dst);
+    }
+}
+```
+
+### Common Mistake
+
+**Don't:**
+```rust
+// Only marks Return(Some(val)) as used — Return(None) drops everything
+if let Some(HirTerminator::Return(Some(val))) = &block.terminator {
+    used.insert(*val);
+}
+// Return(None) terminators → all ops in block removed as dead code
+```
+
+---
+
+## MIR Emission — No SimdBlock on CPU
+
+### Contract
+
+Cranelift handles f32x4 SIMD natively through its type system. `MirOp::SimdBlock` must NOT be emitted for CPU (CpuSimd) targets. Cranelift will reject it with `"Operation SimdBlock not supported in Cranelift backend"`.
+
+### Implementation
+
+```rust
+fn apply_tiling(&mut self, ops: Vec<MirOp>) -> Result<Vec<MirOp>, LoweringError> {
+    match self.target.execution_model {
+        ExecutionModel::CpuSimd => {
+            // Cranelift handles f32x4 SIMD natively — no SimdBlock wrapper needed
+            Ok(ops)
+        }
+        ExecutionModel::GpuSimt => {
+            // GPU: Wrap in WarpTile
+            // ...
+        }
+    }
+}
+```
+
+### Common Mistake
+
+**Don't:**
+```rust
+// Wrapping CPU ops in SimdBlock — Cranelift rejects it
+MirOp::SimdBlock { .. } => return Err("Operation SimdBlock not supported")
+```
+
+**Do:**
+```rust
+// Return ops as-is for CPU — Cranelift handles SIMD types natively
+ExecutionModel::CpuSimd => Ok(ops)
+```
+
+---
+
+## DAG — Dynamic Input Storage
+
+### Contract
+
+`GeomNode.inputs` is `Vec<Option<NodeId>>`, not `[Option<NodeId>; 4]`. Motor chains with more than 4 operands must not lose inputs.
+
+### Implementation
+
+```rust
+pub struct GeomNode {
+    pub inputs: Vec<Option<NodeId>>,  // Dynamic — no cap
+    pub input_count: usize,
+    // ...
+}
+
+impl GeomNode {
+    pub fn add_input(&mut self, input: NodeId) {
+        self.inputs.push(Some(input));
+        self.input_count = self.inputs.len();
+    }
+}
+```
+
+### Common Mistake
+
+**Don't:**
+```rust
+pub inputs: [Option<NodeId>; 4],  // max 4 direct inputs
+pub fn add_input(&mut self, input: NodeId) {
+    if self.input_count < 4 {  // Silent truncation!
+        self.inputs[self.input_count] = Some(input);
+        self.input_count += 1;
+    }
+}
+```
+
+**Do:**
+```rust
+pub inputs: Vec<Option<NodeId>>,
+pub fn add_input(&mut self, input: NodeId) {
+    self.inputs.push(Some(input));
+    self.input_count = self.inputs.len();
+}
+```
+
+---
+
+## Neuromorphic IR — Dynamic Arrays
+
+### Contract
+
+`node_to_neuron` and `level` arrays must be `Vec` with dynamic growth, not fixed-size arrays. Graphs with >256 nodes must not overflow.
+
+### Implementation
+
+```rust
+let mut node_to_neuron: Vec<NeuronId> = Vec::new();
+// Ensure capacity before index access
+while node_to_neuron.len() <= nid.0 as usize {
+    node_to_neuron.push(NeuronId(0));
+}
+node_to_neuron[nid.0 as usize] = base_id;
+```
+
+### Common Mistake
+
+**Don't:**
+```rust
+let mut node_to_neuron = [NeuronId(0); 256];  // Fixed size — overflows at 256 nodes
+let mut level = [0u32; 256];                   // Same issue
+```
+
+---
+
+## HIR Canonicalization — Commutative Ops Only
+
+### Contract
+
+`canonicalization` must only swap operands for provably commutative operations. In PGA R(3,0,1):
+
+**Commutative:**
+- `IntersectPlanes` — meet of two planes is symmetric
+- `IntersectSphereSphere` — sphere-sphere intersection is symmetric
+
+**NOT Commutative (do NOT swap):**
+- `GeomProd` — geometric product: a*b ≠ b*a
+- `Wedge` — anti-commutative: a∧b = -b∧a (swapping negates!)
+- `Vee` — regressive product: not commutative
+
+### Implementation
+
+```rust
+pub fn canonicalization(hir: &mut HirModule) -> bool {
+    let mut changed = false;
+    for block in &mut hir.blocks {
+        for op in &mut block.ops {
+            match op {
+                HirOp::IntersectPlanes { lhs, rhs, .. }
+                | HirOp::IntersectSphereSphere { lhs, rhs, .. } => {
+                    if lhs.0 > rhs.0 {
+                        std::mem::swap(lhs, rhs);
+                        changed = true;
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    changed
+}
+```
+
+### Common Mistake
+
+**Don't:**
+```rust
+// Swapping Wedge operands negates the result! a∧b = -b∧a
+HirOp::Wedge { lhs, rhs, .. } => {
+    if lhs.0 > rhs.0 {
+        std::mem::swap(lhs, rhs);  // BUG: negates wedge result
+        changed = true;
+    }
+}
+```
+
+**Do:**
+```rust
+// Only swap provably commutative operations
+HirOp::IntersectPlanes { lhs, rhs, .. }
+| HirOp::IntersectSphereSphere { lhs, rhs, .. } => {
+    if lhs.0 > rhs.0 {
+        std::mem::swap(lhs, rhs);
+        changed = true;
+    }
+}
+```
+
+---
+
 ## Related Specs
 
 - [Error Handling](./error-handling.md) — Error format conventions

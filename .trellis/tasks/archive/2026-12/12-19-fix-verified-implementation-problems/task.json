@@ -1,0 +1,32 @@
+{
+  "id": "fix-verified-implementation-problems",
+  "name": "fix-verified-implementation-problems",
+  "title": "Fix verified implementation problems on intermediate_representation",
+  "description": "Fix confirmed bugs across HIR execution preservation, geometric semantics, backend honesty, database behavior, and IR structural integrity. Parent task with child tasks for each independently verifiable priority area.",
+  "status": "completed",
+  "dev_type": null,
+  "scope": null,
+  "package": null,
+  "priority": "P0",
+  "creator": "denkijin",
+  "assignee": "denkijin",
+  "createdAt": "2026-12-19",
+  "completedAt": "2026-12-19",
+  "branch": "intermediate_representation",
+  "base_branch": "main",
+  "worktree_path": null,
+  "commit": null,
+  "pr_url": null,
+  "subtasks": [],
+  "children": [
+    "12-19-p0-hir-execution-preservation",
+    "12-19-p1-geometric-semantics",
+    "12-19-p1-backend-honesty",
+    "12-19-p1-database-behavior",
+    "12-19-p2-ir-integrity"
+  ],
+  "parent": null,
+  "relatedFiles": [],
+  "notes": "",
+  "meta": {}
+}
