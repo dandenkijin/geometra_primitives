@@ -80,8 +80,8 @@ impl Multivector {
         Self {
             s_v: f32x4::from_array([0.0, 0.0, 0.0, 0.0]),
             v0_b: f32x4::from_array([0.0, 0.0, 0.0, 0.0]),
-            b2_t: f32x4::from_array([0.0, 0.0, 0.0, pta[0]]),  // t1 = x (e123)
-            t_ps: f32x4::from_array([pta[1], pta[2], pta[3], 0.0]), // t2=y, t3=z, t4=w
+            b2_t: f32x4::from_array([0.0, 0.0, 0.0, 0.0]),  // e123 = 0 for point
+            t_ps: f32x4::from_array([pta[2], pta[1], pta[0], pta[3]]), // t2=z(e120), t3=y(e130), t4=x(e230), ps=w(e1230)
         }
     }
 
@@ -173,11 +173,6 @@ impl Multivector {
         let b = other.to_array();
         let mut r = [0.0f32; 16];
 
-        // Scalar * anything
-        r[0] += a[0] * b[0];
-        for i in 1..16 { r[i] += a[0] * b[i]; }
-        for i in 1..16 { r[i] += a[i] * b[0]; }
-
         // Vector * Vector (e_i * e_j = δ_ij + e_i ∧ e_j, except e0^2=0)
         // e1*e1=1, e2*e2=1, e3*e3=1, e0*e0=0
         r[0] += a[1]*b[1] + a[2]*b[2] + a[3]*b[3]; // e1²+e2²+e3² = 1
@@ -233,15 +228,21 @@ impl Multivector {
         self.geom_prod(target).geom_prod(&m_rev)
     }
 
-    /// Reverse (reversion): negate grades 1 and 2
+    /// Reverse (reversion): negate grades 2 and 3
+    /// Sign = (-1)^(k*(k-1)/2) for grade k:
+    ///   Grade 0: +1 (scalar unchanged)
+    ///   Grade 1: +1 (vector unchanged)
+    ///   Grade 2: -1 (bivector negated)
+    ///   Grade 3: -1 (trivector negated)
+    ///   Grade 4: +1 (pseudoscalar unchanged)
     pub fn reverse(&self) -> Self {
         let a = self.to_array();
         let mut r = a;
-        // Grade 1 (indices 1-4): negate
-        for i in 1..5 { r[i] = -a[i]; }
         // Grade 2 (indices 5-10): negate
         for i in 5..11 { r[i] = -a[i]; }
-        // Grades 0, 3, 4 unchanged
+        // Grade 3 (indices 11-14): negate
+        for i in 11..15 { r[i] = -a[i]; }
+        // Grades 0, 1, 4 unchanged
         Self::from_array(r)
     }
 }
@@ -515,25 +516,44 @@ fn wedge_table(a: &[f32; 16], b: &[f32; 16], r: &mut [f32; 16]) {
     r[15] += a[4]*b[11] - a[11]*b[4];
 }
 
-fn vee_table(a: &[f32; 16], b: &[f32; 16], r: &mut [f32; 16]) {
-    // Vee (regressive) product: dual of wedge in dual space
-    // Implemented via duality: a ∨ b = (a* ∧ b*)* where * is Hodge dual
-    // For R3,0,1: dual swaps grades (0↔4, 1↔3, 2↔2)
-    
-    // Dual map: grade g → grade 4-g with sign
-    // ps(15) ↔ scalar(0), trivector(11-14) ↔ vector(1-4), bivector(5-10) ↔ bivector(5-10) with metric signs
-    
-    // Implement as full table for now (can optimize via duality later)
-    // Pseudoscalar ∨ X = X
-    for i in 0..15 { r[i] += a[15]*b[i] + a[i]*b[15]; }
+/// Hodge dual operator for R(3,0,1): *e_I maps to grade 4-k basis element
+/// with appropriate sign determined by the metric signature.
+fn hodge_dual_star(a: &[f32; 16]) -> [f32; 16] {
+    let mut r = [0.0f32; 16];
+    // Grade 0 (scalar, idx 0) ↔ Grade 4 (pseudoscalar, idx 15)
+    r[15] = a[0];   // *1 = e1230
+    r[0] = -a[15];  // *e1230 = -1 (e1230² = -1 in R(3,0,1))
+    // Grade 1 (vector, idx 1-4) ↔ Grade 3 (trivector, idx 11-14)
+    r[14] = a[1];   // *e1 = e230
+    r[13] = -a[2];  // *e2 = -e130
+    r[12] = -a[3];  // *e3 = -e120
+    r[11] = -a[4];  // *e0 = -e123
+    // Grade 3 → Grade 1 (inverse dual)
+    r[1] = -a[14];  // *e230 = -e1
+    r[2] = a[13];   // *e130 = e2
+    r[3] = a[12];   // *e120 = e3
+    r[4] = a[11];   // *e123 = e0
+    // Grade 2 (bivector, idx 5-10) ↔ Grade 2 (bivector, idx 5-10)
+    r[10] = a[5];   // *e12 = e30
+    r[9] = -a[6];   // *e13 = -e20
+    r[8] = a[7];    // *e10 = e23
+    r[7] = a[8];    // *e23 = e10
+    r[6] = -a[9];   // *e20 = -e13
+    r[5] = a[8];    // *e30 = e12
+    r
+}
 
-    // Trivector ∨ Trivector -> Bivector (dual of vector∧vector)
-    // e123 ∨ e120 = e30, etc.
-    // This is complex — use geometric product + projection for now
-    // TODO: full vee table
-    
-    // For now, delegate to geometric product with grade projection
-    // (Exact implementation in lowering pass)
+/// Vee (regressive) product: self ∨ other
+/// Implemented via duality: a ∨ b = dual(dual(a) ∧ dual(b))
+fn vee_table(a: &[f32; 16], b: &[f32; 16], r: &mut [f32; 16]) {
+    let a_dual = hodge_dual_star(a);
+    let b_dual = hodge_dual_star(b);
+    let mut wedge_result = [0.0f32; 16];
+    wedge_table(&a_dual, &b_dual, &mut wedge_result);
+    let result = hodge_dual_star(&wedge_result);
+    for i in 0..16 {
+        r[i] += result[i];
+    }
 }
 
 // ────────────────────────────────────────────────────────────────────────────
