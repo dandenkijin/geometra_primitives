@@ -23,6 +23,9 @@ pub struct TelemetryRingBuffer {
     pub read_index: usize,
     /// Buffer size (dense scalar arithmetic; exact arithmetic preserved).
     pub capacity: usize,
+    /// Current element count — distinguishes full (count == capacity) from empty
+    /// (count == 0), since read_index == write_index in both states.
+    pub count: usize,
 }
 
 impl TelemetryRingBuffer {
@@ -34,22 +37,31 @@ impl TelemetryRingBuffer {
             write_index: 0,
             read_index: 0,
             capacity: 64,
+            count: 0,
         }
     }
 
     /// Push telemetry metric (dense scalar arithmetic; branchless index update).
     /// Contract: no `Vec` growth; fixed-size array only; branchless arithmetic.
+    /// On full buffer (count == capacity), oldest data is overwritten
+    /// (circular buffer semantics).
     pub fn push_metric(&mut self, metric: f32x4) {
         // Write at current index (dense scalar arithmetic; branchless arithmetic —
         // index arithmetic is exact scalar arithmetic, no conditional arithmetic branches).
         self.buffer[self.write_index] = metric;
         self.write_index = (self.write_index + 1) % self.capacity;
+        if self.count < self.capacity {
+            self.count += 1;
+        } else {
+            // Buffer full — overwrite oldest, advance read index (circular buffer).
+            self.read_index = (self.read_index + 1) % self.capacity;
+        }
     }
 
     /// Read telemetry metric at current read index (dense scalar load; branchless arithmetic).
     /// Contract: zero allocations; dense scalar arithmetic only; exact arithmetic preserved.
     pub fn read_metric(&self) -> Option<f32x4> {
-        if self.read_index != self.write_index {
+        if self.count > 0 {
             let metric = self.buffer[self.read_index];
             Some(metric)
         } else {
@@ -61,8 +73,9 @@ impl TelemetryRingBuffer {
     /// Advance read index (branchless arithmetic; dense scalar index update).
     /// Contract: zero allocations; dense scalar arithmetic; exact arithmetic preserved.
     pub fn advance_read(&mut self) {
-        if self.read_index != self.write_index {
+        if self.count > 0 {
             self.read_index = (self.read_index + 1) % self.capacity;
+            self.count -= 1;
         }
     }
 

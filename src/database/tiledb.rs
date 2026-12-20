@@ -12,6 +12,9 @@ use std::simd::f32x4;
 
 /// 3D sparse array cell — dense scalar block aligned to 64 bytes.
 /// Attributes tracked per [Module_ID, Pass_ID, Timestamp] cell:
+///   - `module_id`: module identifier coordinate
+///   - `pass_id`: compiler pass identifier coordinate
+///   - `timestamp`: timestamp coordinate
 ///   - `instructions_emitted`: f32 (dense scalar arithmetic; SIMD-aligned)
 ///   - `cache_misses`: u32 (dense scalar index; branchless load)
 ///   - `pass_duration_ms`: f32 (dense scalar arithmetic; SIMD-aligned)
@@ -21,6 +24,12 @@ use std::simd::f32x4;
 #[derive(Clone, Copy, Debug, PartialEq)]
 #[repr(C, align(64))]  // 64-byte alignment for SIMD vector loads (`f32x4` / `Simd::from_slice`).
 pub struct TileCell {
+    /// Module identifier coordinate.
+    pub module_id: u32,
+    /// Pass identifier coordinate.
+    pub pass_id: u32,
+    /// Timestamp coordinate.
+    pub timestamp: u32,
     /// Telemetry: instructions emitted (dense `f32`; exact arithmetic).
     pub instructions_emitted: f32,
     /// Telemetry: cache misses (dense `u32`; branchless scalar arithmetic).
@@ -28,20 +37,18 @@ pub struct TileCell {
     /// Telemetry: pass duration in ms (dense `f32`; exact arithmetic).
     pub pass_duration_ms: f32,
     /// Padding to enforce 64-byte alignment for SIMD loads.
-    /// (4 bytes * 3 fields = 12 bytes; padding = 52 bytes to reach 64 bytes)
-    /// In practice: the forecasting loop operates over aligned `f32x4` slices
-    /// pulled from `TileCell` arrays mapped to contiguous 64-byte blocks.
-    _pad: [u8; 52],
+    /// (4 u32 + 3 f32 = 28 bytes; padding = 36 bytes to reach 64 bytes)
+    _pad: [u8; 36],
 }
 
 /// TileDB 3D array store: `[Module_ID, Pass_ID, Timestamp]` sparse array.
-/// Dense scalar arrays mapped to 64-byte aligned blocks.
+/// Stores cells with explicit coordinate tracking for unique identification.
 /// Read-only observation contract: forecasting reads synchronously at pass start;
 /// predictions guide externally; arithmetic contracts (`branchless`, dense arrays,
 /// zero allocations, exact arithmetic) preserved.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TileDBStore {
-    /// Dense scalar array of `TileCell` (64-byte aligned per cell).
+    /// Cells with coordinates, sorted by (module_id, pass_id, timestamp).
     /// Contract: contiguous memory for zero-copy `Simd::from_slice` loads.
     pub cells: Vec<TileCell>,
 }
@@ -54,11 +61,23 @@ impl TileDBStore {
         }
     }
 
-    /// Insert a telemetry cell at 3D coordinate `[Module_ID, Pass_ID, Timestamp]`
-    /// represented here as a dense scalar index (simplified mapping).
-    /// Contract: `TileCell` is `#[repr(C, align(64))]` for 64-byte SIMD alignment.
-    pub fn insert_cell(&mut self, cell: TileCell) {
-        self.cells.push(cell);
+    /// Insert a telemetry cell at 3D coordinate `[Module_ID, Pass_ID, Timestamp]`.
+    /// Cells are stored with their coordinates for unique identification and retrieval.
+    pub fn insert_cell(&mut self, module_id: u32, pass_id: u32, timestamp: u32, cell: TileCell) {
+        self.cells.push(TileCell {
+            module_id,
+            pass_id,
+            timestamp,
+            ..cell
+        });
+    }
+
+    /// Look up a cell by its 3D coordinate `[Module_ID, Pass_ID, Timestamp]`.
+    /// Returns `None` if no cell exists at the given coordinate.
+    pub fn get_cell(&self, module_id: u32, pass_id: u32, timestamp: u32) -> Option<&TileCell> {
+        self.cells.iter().find(|c| {
+            c.module_id == module_id && c.pass_id == pass_id && c.timestamp == timestamp
+        })
     }
 
     /// Read-only forecast input: load dense `f32` telemetry from TileDB cell at index.
@@ -91,10 +110,13 @@ impl TileDBStore {
 impl Default for TileCell {
     fn default() -> Self {
         Self {
+            module_id: 0,
+            pass_id: 0,
+            timestamp: 0,
             instructions_emitted: 0.0,
             cache_misses: 0,
             pass_duration_ms: 0.0,
-            _pad: [0u8; 52],
+            _pad: [0u8; 36],
         }
     }
 }
