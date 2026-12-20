@@ -103,7 +103,7 @@ pub fn prune_metric(dag: &mut GeomDag) {
 
         // Rule 2: Null-plane zero elimination
         // GeomProd where both operands are e0-only -> zero
-        if node.op == GeomOp::GeomProd && node.input_count >= 2 {
+        if node.op == GeomOp::GeomProd && node.inputs.len() >= 2 {
             let in0 = node.inputs[0];
             let in1 = node.inputs[1];
             if let (Some(i0), Some(i1)) = (in0, in1) {
@@ -120,7 +120,7 @@ pub fn prune_metric(dag: &mut GeomDag) {
         }
 
         // Rule 3: Pure translation sandwich on Point -> translation only
-        if node.op == GeomOp::Sandwich && node.input_count >= 2 {
+        if node.op == GeomOp::Sandwich && node.inputs.len() >= 2 {
             let motor_in = node.inputs[0];
             let target_in = node.inputs[1];
             if let (Some(m_id), Some(t_id)) = (motor_in, target_in) {
@@ -153,7 +153,7 @@ pub fn prune_metric(dag: &mut GeomDag) {
             // Check if any output is a Vee
             for &out_id in &node.outputs {
                 if let Some(out_node) = dag.get_node(out_id) {
-                    if out_node.op == GeomOp::Vee && out_node.input_count >= 2 {
+                    if out_node.op == GeomOp::Vee && out_node.inputs.len() >= 2 {
                         // Check if other input to Vee is compatible
                         let other_in = if out_node.inputs[0] == Some(nid) { out_node.inputs[1] } else { out_node.inputs[0] };
                         if let Some(other_id) = other_in {

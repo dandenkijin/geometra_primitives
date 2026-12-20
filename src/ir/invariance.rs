@@ -64,7 +64,7 @@ fn compute_invariance(node: &GeomNode, dag: &GeomDag) -> Invariance {
 }
 
 fn all_inputs_invariant(node: &GeomNode, dag: &GeomDag) -> Invariance {
-    for i in 0..node.input_count {
+    for i in 0..node.inputs.len() {
         if let Some(in_id) = node.inputs[i] {
             if let Some(in_node) = dag.get_node(in_id) {
                 if in_node.attrs.invariance == Invariance::Transient {
@@ -80,7 +80,7 @@ fn all_inputs_invariant(node: &GeomNode, dag: &GeomDag) -> Invariance {
 }
 
 fn any_input_transient(node: &GeomNode, dag: &GeomDag) -> Invariance {
-    for i in 0..node.input_count {
+    for i in 0..node.inputs.len() {
         if let Some(in_id) = node.inputs[i] {
             if let Some(in_node) = dag.get_node(in_id) {
                 if in_node.attrs.invariance == Invariance::Transient {
