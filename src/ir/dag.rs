@@ -62,8 +62,7 @@ impl Default for NodeAttrs {
 pub struct GeomNode {
     pub id: NodeId,
     pub op: GeomOp,
-    pub inputs: [Option<NodeId>; 4],  // max 4 direct inputs
-    pub input_count: usize,
+    pub inputs: Vec<Option<NodeId>>,
     pub outputs: Vec<NodeId>,
     pub attrs: NodeAttrs,
     pub const_value: Option<Multivector>,  // for constant-folded nodes
@@ -74,8 +73,7 @@ impl GeomNode {
         Self {
             id,
             op,
-            inputs: [None; 4],
-            input_count: 0,
+            inputs: Vec::new(),
             outputs: Vec::new(),
             attrs: NodeAttrs::default(),
             const_value: None,
@@ -83,10 +81,7 @@ impl GeomNode {
     }
 
     pub fn add_input(&mut self, input: NodeId) {
-        if self.input_count < 4 {
-            self.inputs[self.input_count] = Some(input);
-            self.input_count += 1;
-        }
+        self.inputs.push(Some(input));
     }
 
     pub fn grade_mask_for_op(op: GeomOp) -> u16 {

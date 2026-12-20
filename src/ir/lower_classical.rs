@@ -269,12 +269,12 @@ fn lower_reject(node: &GeomNode, dag: &GeomDag, ir: &mut ClassicalIR, alloc: &mu
 
 /// Chain: sequential motor multiplication
 fn lower_chain(node: &GeomNode, dag: &GeomDag, ir: &mut ClassicalIR, alloc: &mut RegAllocator, out_reg: Reg) {
-    if node.input_count == 0 { return; }
+    if node.inputs.is_empty() { return; }
     
     let first = load_mv_regs(alloc, dag, node, 0);
     let mut acc = first;
     
-    for i in 1..node.input_count {
+    for i in 1..node.inputs.len() {
         let next = load_mv_regs(alloc, dag, node, i);
         let tmp = alloc.alloc(NodeId(0xFFFF));
         emit_geom_prod_fma(&acc, &next, tmp, ir);

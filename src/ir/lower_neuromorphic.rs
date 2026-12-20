@@ -83,7 +83,7 @@ fn routing_pattern(op: GeomOp) -> RoutingPattern {
 pub fn lower_dag_to_neuromorphic(dag: &GeomDag) -> NeuromorphicIR {
     let mut ir = NeuromorphicIR::default();
     let order = dag.topological_order();
-    let mut node_to_neuron = [NeuronId(0); 256];
+    let mut node_to_neuron: Vec<NeuronId> = Vec::new();
     let mut next_neuron_id = 0u32;
 
     // Phase 1: Allocate neurons for each node
@@ -94,12 +94,16 @@ pub fn lower_dag_to_neuromorphic(dag: &GeomDag) -> NeuromorphicIR {
                 RoutingPattern::Convergent => 1,      // One output neuron
                 RoutingPattern::Divergent => 4,       // 4 output lanes (f32x4 lanes)
                 RoutingPattern::Pairwise => 1,        // One output neuron
-                RoutingPattern::Chain => node.input_count, // One per motor
+                RoutingPattern::Chain => node.inputs.len(), // One per motor
                 RoutingPattern::Broadcast => 4,       // 4 lanes of constant
                 RoutingPattern::Identity => 1,
             };
             
             let base_id = NeuronId(next_neuron_id);
+            // Ensure capacity for this node index
+            while node_to_neuron.len() <= nid.0 as usize {
+                node_to_neuron.push(NeuronId(0));
+            }
             node_to_neuron[nid.0 as usize] = base_id;
             next_neuron_id += neuron_count as u32;
             
@@ -110,7 +114,7 @@ pub fn lower_dag_to_neuromorphic(dag: &GeomDag) -> NeuromorphicIR {
             }
             
             // Track I/O
-            if node.input_count == 0 {
+            if node.inputs.len() == 0 {
                 for i in 0..neuron_count {
                     ir.input_neurons.push(NeuronId(base_id.0 + i as u32));
                 }
@@ -130,7 +134,7 @@ pub fn lower_dag_to_neuromorphic(dag: &GeomDag) -> NeuromorphicIR {
             let pattern = routing_pattern(node.op);
             
             for (input_idx, &src_id) in node.inputs.iter().enumerate() {
-                if input_idx >= node.input_count { break; }
+                if input_idx >= node.inputs.len() { break; }
                 if let Some(src_id) = src_id {
                     if let Some(src_node) = dag.get_node(src_id) {
                         let src_base = node_to_neuron[src_id.0 as usize];
@@ -209,7 +213,7 @@ pub fn lower_dag_to_neuromorphic(dag: &GeomDag) -> NeuromorphicIR {
     }
 
     // Phase 3: Assign spike windows for transient neurons
-    assign_spike_windows(&mut ir, &dag, &node_to_neuron, &order);
+    assign_spike_windows(&mut ir, &dag, &node_to_neuron[..], &order);
 
     ir
 }
@@ -274,16 +278,19 @@ fn compute_synaptic_weight(src: &GeomNode, dst: &GeomNode, input_idx: usize) -> 
 fn assign_spike_windows(
     ir: &mut NeuromorphicIR, 
     dag: &GeomDag, 
-    node_to_neuron: &[NeuronId; 256], 
+    node_to_neuron: &[NeuronId], 
     order: &[NodeId]
 ) {
     // Topological level = spike window start time
-    let mut level = [0u32; 256];
+    let mut level = Vec::new();
     
     for &nid in order {
         if let Some(node) = dag.get_node(nid) {
-            let max_pred_level = node.inputs[..node.input_count]
-                .iter()
+            // Ensure level vector has capacity for this node index
+            while level.len() <= nid.0 as usize {
+                level.push(0);
+            }
+            let max_pred_level = node.inputs.iter()
                 .filter_map(|&id| id)
                 .map(|pred| level[pred.0 as usize])
                 .max()

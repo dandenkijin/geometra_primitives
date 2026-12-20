@@ -575,16 +575,17 @@ pub mod passes {
         changed
     }
 
-    /// Canonicalization — sort commutative operands
+    /// Canonicalization — sort commutative operands only.
+    ///
+    /// In PGA R(3,0,1), only IntersectPlanes and IntersectSphereSphere are commutative.
+    /// GeomProd is NOT commutative (a*b ≠ b*a), Wedge is anti-commutative (a∧b = -b∧a),
+    /// and Vee is not commutative. Swapping operands for these ops would change semantics.
     pub fn canonicalization(hir: &mut HirModule) -> bool {
         let mut changed = false;
         for block in &mut hir.blocks {
             for op in &mut block.ops {
                 match op {
-                    HirOp::GeomProd { lhs, rhs, .. }
-                    | HirOp::Wedge { lhs, rhs, .. }
-                    | HirOp::Vee { lhs, rhs, .. }
-                    | HirOp::IntersectPlanes { lhs, rhs, .. }
+                    HirOp::IntersectPlanes { lhs, rhs, .. }
                     | HirOp::IntersectSphereSphere { lhs, rhs, .. } => {
                         if lhs.0 > rhs.0 {
                             std::mem::swap(lhs, rhs);
