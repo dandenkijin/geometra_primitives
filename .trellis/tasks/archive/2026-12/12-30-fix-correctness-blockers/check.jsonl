@@ -1,0 +1,9 @@
+{"file": ".trellis/spec/backend/testing.md", "reason": "Testing patterns for IR backends: round-trip verification, assembly inspection, JIT execution"}
+{"file": "src/ir/backend/x86_64/implementation.rs", "reason": "Legacy Cranelift backend for reference implementation patterns"}
+{"file": "src/ir/multivector.rs", "reason": "Reference multivector operations (geom_prod_table) for validating emitted code correctness"}
+{"file": "src/ir/dag.rs", "reason": "DAG topology, topological sort, rewire_dead, replace_contracted — must fix indexing and rewire completeness"}
+{"file": "src/ir/mir.rs", "reason": "MIR types, MirOp enum, lowering context — must fix HIR lowering and add missing ops"}
+{"file": "src/ir/hir_to_mir.rs", "reason": "HIR to MIR lowering entry point — must fix scalar extraction and operation lowering"}
+{"file": "src/codegen/cranelift.rs", "reason": "Cranelift backend — must fix GeomProd, Sandwich, ConstVector, target selection, execution"}
+{"file": "src/main.rs", "reason": "CLI entry point — must add target validation for --emit exec"}
+{"file": "src/ir/lower_classical.rs", "reason": "ClassicalIR lowering reference for GeomOp → ClassicalOp sequences"}

@@ -23,7 +23,7 @@ struct Args {
     emit: EmitMode,
 
     /// Target backend
-    #[arg(short, long, default_value = "avx2", value_enum)]
+    #[arg(short, long, default_value = "x86-64-avx2", value_enum)]
     target: TargetBackend,
 
     /// Optimization level (0-3)
@@ -47,12 +47,18 @@ enum EmitMode {
 
 #[derive(Debug, Clone, Copy, clap::ValueEnum)]
 enum TargetBackend {
-    /// x86_64 AVX2 (Cranelift)
-    Avx2,
-    /// x86_64 AVX-512 (Cranelift)
-    Avx512,
-    /// AArch64 NEON (Cranelift)
-    Neon,
+    /// x86_64 Linux baseline (SSE2 only)
+    X86_64Baseline,
+    /// x86_64 Linux AVX2 + FMA
+    X86_64Avx2,
+    /// x86_64 Linux AVX-512 (includes AVX2)
+    X86_64Avx512,
+    /// AArch64 Linux NEON + LSE + FP16
+    AArch64Baseline,
+    /// RISC-V 64 Linux MAFDCV extensions
+    Riscv64Baseline,
+    /// x86_64 Windows MSVC (COFF)
+    X86_64Windows,
     /// WebGPU WGSL
     Wgsl,
     /// NVIDIA CUDA SM 8.9
@@ -62,9 +68,12 @@ enum TargetBackend {
 impl TargetBackend {
     fn to_descriptor(&self) -> TargetMachineDescriptor {
         match self {
-            TargetBackend::Avx2 => TargetMachineDescriptor::x86_64_avx2(),
-            TargetBackend::Avx512 => TargetMachineDescriptor::x86_64_avx512(),
-            TargetBackend::Neon => TargetMachineDescriptor::aarch64_neon(),
+            TargetBackend::X86_64Baseline => TargetMachineDescriptor::x86_64_linux_baseline(),
+            TargetBackend::X86_64Avx2 => TargetMachineDescriptor::x86_64_linux_avx2(),
+            TargetBackend::X86_64Avx512 => TargetMachineDescriptor::x86_64_linux_avx512(),
+            TargetBackend::AArch64Baseline => TargetMachineDescriptor::aarch64_linux_baseline(),
+            TargetBackend::Riscv64Baseline => TargetMachineDescriptor::riscv64_linux_baseline(),
+            TargetBackend::X86_64Windows => TargetMachineDescriptor::x86_64_windows_msvc(),
             TargetBackend::Wgsl => TargetMachineDescriptor::gpu_wgsl_default(),
             TargetBackend::Cuda => TargetMachineDescriptor::gpu_cuda_sm89(),
         }
@@ -72,6 +81,10 @@ impl TargetBackend {
 
     fn is_gpu(&self) -> bool {
         matches!(self, TargetBackend::Wgsl | TargetBackend::Cuda)
+    }
+
+    fn is_x86_64(&self) -> bool {
+        matches!(self, TargetBackend::X86_64Baseline | TargetBackend::X86_64Avx2 | TargetBackend::X86_64Avx512 | TargetBackend::X86_64Windows)
     }
 }
 
@@ -121,23 +134,38 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("Assembly emission not supported for GPU targets");
                 std::process::exit(1);
             }
-            let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
-            let mut emitter = CraneliftEmitter;
-            let asm = emitter.emit_module(&mir, &target)?;
-            print!("{}", String::from_utf8_lossy(&asm));
+            // For x86_64 targets, use ClassicalIR backend which properly emits AVX2 instructions
+            if args.target.is_x86_64() {
+                let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
+                let asm = emit_x86_64_asm(&classical_ir)?;
+                print!("{}", asm);
+            } else {
+                // Other CPU targets use MIR pipeline
+                let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
+                let mut emitter = CraneliftEmitter;
+                let asm = emitter.emit_assembly(&mir, &target)?;
+                print!("{}", asm);
+            }
         }
         EmitMode::Exec => {
             if args.target.is_gpu() {
                 eprintln!("Execution not supported for GPU targets yet");
                 std::process::exit(1);
             }
-            // Use new MIR -> Cranelift pipeline
-            let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
-            let mut emitter = CraneliftEmitter;
-            let code = emitter.emit_module(&mir, &target)?;
-            // Reuse the already-built MIR
-            geometra_pg::codegen::cranelift::execute_code_mir(&code, &mir)?;
+            // For x86_64 targets, use ClassicalIR backend which properly emits AVX2 instructions
+            if args.target.is_x86_64() {
+                let (classical_ir, _neuromorphic_ir) = build_ir_pipeline(&ast, &sym_table);
+                let code = emit_x86_64(&classical_ir)?;
+                execute_code(&code, &classical_ir)?;
+            } else {
+                // Other CPU targets use MIR pipeline
+                let mir = build_mir_pipeline(&ast, &sym_table, target.clone())?;
+                let mut emitter = CraneliftEmitter;
+                let code = emitter.emit_module(&mir, &target)?;
+                geometra_pg::codegen::cranelift::execute_code_mir(&code, &mir)?;
+            }
         }
     }
     Ok(())
 }
+

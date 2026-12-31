@@ -10,12 +10,13 @@ path = "src/main.rs"
 [dependencies]
 cranelift = { version = "0.109", features = ["module", "object"] }
 cranelift-module = "0.109"
-cranelift-codegen = { version = "0.109", features = ["x86"] }
+cranelift-codegen = { version = "0.109", features = ["all-arch"] }
 cranelift-object = "0.109"
 clap = { version = "4", features = ["derive"] }
 libc = "0.2"
 target-lexicon = "0.12"
 byteorder = "1.4"
+thiserror = "1.0"
 
 [profile.release]
 opt-level = 3
@@ -27,3 +28,6 @@ strip = true
 [profile.dev]
 opt-level = 0
 debug = true
+
+[dev-dependencies]
+object = "0.41.1"

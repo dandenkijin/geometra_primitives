@@ -3,4 +3,6 @@
 
 pub mod descriptor;
 
-pub use descriptor::{ExecutionModel, TargetMachineDescriptor};
+pub use descriptor::{
+    ExecutionModel, TargetMachineDescriptor, TargetProfile, OptLevel, CompilerError,
+};

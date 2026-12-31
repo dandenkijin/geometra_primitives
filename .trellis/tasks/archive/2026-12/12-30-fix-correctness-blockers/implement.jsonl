@@ -1,0 +1,3 @@
+{"file": ".trellis/tasks/12-30-fix-correctness-blockers/prd.md", "reason": "Requirements and acceptance criteria"}
+{"file": ".trellis/tasks/12-30-fix-correctness-blockers/design.md", "reason": "Technical design with module structure, type mappings, lowering fixes"}
+{"file": ".trellis/tasks/12-30-fix-correctness-blockers/implement.md", "reason": "Phased implementation plan with validation commands"}
