@@ -82,7 +82,10 @@ fn routing_pattern(op: GeomOp) -> RoutingPattern {
 /// Lower GeomDag to NeuromorphicIR
 pub fn lower_dag_to_neuromorphic(dag: &GeomDag) -> NeuromorphicIR {
     let mut ir = NeuromorphicIR::default();
-    let order = dag.topological_order();
+    let order = dag.topological_order().unwrap_or_else(|e| {
+        eprintln!("Warning: DAG topological sort failed: {}", e);
+        Vec::new()
+    });
     let mut node_to_neuron: Vec<NeuronId> = Vec::new();
     let mut next_neuron_id = 0u32;
 

@@ -118,7 +118,10 @@ impl RegAllocator {
 pub fn lower_dag_to_classical(dag: &GeomDag) -> ClassicalIR {
     let mut ir = ClassicalIR::new();
     let mut alloc = RegAllocator::new();
-    let order = dag.topological_order();
+    let order = dag.topological_order().unwrap_or_else(|e| {
+        eprintln!("Warning: DAG topological sort failed: {}", e);
+        Vec::new()
+    });
     
     // Phase 1: Allocate TCM for invariant constants
     let mut tcm_offset = 0u32;

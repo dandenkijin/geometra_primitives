@@ -14,7 +14,10 @@ use crate::ir::dag::{GeomDag, GeomNode, GeomOp, Invariance};
 /// - RedundancyMetric → Invariant (motor metric)
 
 pub fn annotate_invariance(dag: &mut GeomDag) {
-    let order = dag.topological_order();
+    let order = dag.topological_order().unwrap_or_else(|e| {
+        eprintln!("Warning: DAG topological sort failed: {}", e);
+        Vec::new()
+    });
     
     // First pass: compute invariance (immutable access)
     let mut invariances = Vec::new();
@@ -118,7 +121,10 @@ pub fn infer_latency_class(node: &GeomNode) -> crate::ir::LatencyClass {
 
 /// Enhanced annotation with backend hints and latency
 pub fn annotate_full(dag: &mut GeomDag) {
-    let order = dag.topological_order();
+    let order = dag.topological_order().unwrap_or_else(|e| {
+        eprintln!("Warning: DAG topological sort failed: {}", e);
+        Vec::new()
+    });
     
     // First pass: compute all attributes (immutable access)
     let mut attrs = Vec::new();

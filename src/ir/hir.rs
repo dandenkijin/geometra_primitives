@@ -151,7 +151,10 @@ fn dag_to_hir(dag: &GeomDag) -> HirModule {
     };
 
     // Topological order traversal
-    let ordered = dag.topological_order();
+    let ordered = dag.topological_order().unwrap_or_else(|e| {
+        eprintln!("Warning: DAG topological sort failed: {}", e);
+        Vec::new()
+    });
     for node_id in ordered {
         if let Some(node) = dag.get_node(node_id) {
             let dst = ValueId(value_id_counter);

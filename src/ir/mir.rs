@@ -96,6 +96,8 @@ pub enum MirOp {
     Reject { dst: ValueId, target: ValueId, from: ValueId },
     IntersectPlanes { dst: ValueId, a: ValueId, b: ValueId },
     IntersectSphereSphere { dst: ValueId, a: ValueId, b: ValueId },
+    RedundancyMetric { dst: ValueId, motor: ValueId },
+    MotorReverse { dst: ValueId, motor: ValueId },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -261,6 +263,8 @@ pub struct LoweringContext {
     value_spaces: HashMap<ValueId, MemorySpace>,
     value_id_counter: u32,
     block_id_counter: u32,
+    /// Map from HIR ValueId to scalar f32 value (for constants)
+    const_scalars: HashMap<u32, f32>,
 }
 
 impl LoweringContext {
@@ -272,6 +276,7 @@ impl LoweringContext {
             value_spaces: HashMap::new(),
             value_id_counter: 0,
             block_id_counter: 0,
+            const_scalars: HashMap::new(),
         }
     }
 
@@ -315,6 +320,15 @@ impl LoweringContext {
         let mir_block_id = self.fresh_block_id();
         let mut mir_ops = Vec::new();
 
+        // First pass: collect scalar constants from ConstMultivector
+        for op in &block.ops {
+            if let crate::ir::hir::HirOp::ConstMultivector { dst, value } = op {
+                // Scalar is component 0 of the multivector
+                let scalar = value.to_array()[0];
+                self.const_scalars.insert(dst.0, scalar);
+            }
+        }
+
         // Lower HIR ops to MIR ops
         for op in &block.ops {
             self.lower_hir_op(op, &mut mir_ops)?;
@@ -340,9 +354,30 @@ impl LoweringContext {
     fn apply_tiling(&mut self, ops: Vec<MirOp>) -> Result<Vec<MirOp>, LoweringError> {
         match self.target.execution_model {
             crate::target::ExecutionModel::CpuSimd => {
-                // CPU: Cranelift handles f32x4 SIMD natively through its type system,
-                // so no explicit SimdBlock wrapping is needed. Return ops as-is.
-                Ok(ops)
+                // CPU: Wrap in SimdBlock for register-blocking tiling
+                // SIMD width = lanes_per_vector (e.g., 4 for f32x4 on AVX2, 8 for f32x8 on AVX-512)
+                let simd_width = self.target.lanes_per_vector();
+                let simd_block_id = self.fresh_block_id();
+                let lane_mask_id = self.fresh_value_id();
+                
+                // Add lane_mask as const (0 = all lanes active)
+                let lane_mask_const = MirOp::ConstScalar { dst: lane_mask_id, value: 0.0 };
+                
+                let simd_block = MirOp::SimdBlock {
+                    body: simd_block_id,
+                    simd_width,
+                    lane_mask: Some(lane_mask_id),
+                };
+                
+                // Create the inner block with the original ops
+                let simd_inner_block = crate::ir::mir::MirBlock {
+                    id: simd_block_id,
+                    ops,
+                    terminator: None,
+                };
+                self.mir_blocks.push(simd_inner_block);
+                
+                Ok(vec![lane_mask_const, simd_block])
             }
             crate::target::ExecutionModel::GpuSimt => {
                 // GPU: Wrap in WarpTile for warp-level execution
@@ -429,7 +464,7 @@ impl LoweringContext {
             HirOp::RedundancyMetric { dst, motor } => {
                 let dst_mir = ValueId(dst.0);
                 let motor_mir = ValueId(motor.0);
-                mir_ops.push(MirOp::GeomProd { dst: dst_mir, a: motor_mir, b: motor_mir });
+                mir_ops.push(MirOp::RedundancyMetric { dst: dst_mir, motor: motor_mir });
             }
             HirOp::ConstMultivector { dst, value } => {
                 let dst_mir = ValueId(dst.0);
@@ -483,8 +518,8 @@ impl LoweringContext {
     }
 
     fn get_scalar_value(&self, value_id: crate::ir::hir::ValueId) -> Result<f32, LoweringError> {
-        // Look up constant value - for now return 0.0 as placeholder
-        Err(LoweringError::ValueAllocation(format!("Scalar value {} not found", value_id.0)))
+        self.const_scalars.get(&value_id.0).copied()
+            .ok_or_else(|| LoweringError::ValueAllocation(format!("Scalar value {} not found", value_id.0)))
     }
 
     fn lower_terminator(&self, term: &crate::ir::hir::HirTerminator) -> Result<MirTerminator, LoweringError> {

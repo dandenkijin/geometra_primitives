@@ -110,9 +110,9 @@ mod tests {
         assert_eq!(mir_avx512.target.execution_model, crate::target::ExecutionModel::CpuSimd);
         assert_eq!(mir_cuda.target.execution_model, crate::target::ExecutionModel::GpuSimt);
         
-        // TODO: Implement execution-model tiling (SimdBlock for CPU, WarpTile for GPU)
-        // assert!(mir_avx512.has_register_tiling());
-        // assert!(mir_cuda.has_workgroup_tiling());
+        // Verify execution-model tiling (SimdBlock for CPU, WarpTile for GPU)
+        assert!(mir_avx512.has_register_tiling(), "AVX-512 should have register tiling (SimdBlock)");
+        assert!(mir_cuda.has_workgroup_tiling(), "CUDA should have workgroup tiling (WarpTile)");
         
         // Verify memory space assignment differs
         // AVX-512: all Global

@@ -78,7 +78,10 @@ fn is_pure_translation(mv: &Multivector) -> bool {
 
 /// Main pruning pass — single pass over topological order
 pub fn prune_metric(dag: &mut GeomDag) {
-    let order = dag.topological_order();
+    let order = dag.topological_order().unwrap_or_else(|e| {
+        eprintln!("Warning: DAG topological sort failed: {}", e);
+        Vec::new()
+    });
     let n = dag.nodes.len();
     if n == 0 { return; }
 
@@ -178,11 +181,15 @@ pub fn prune_metric(dag: &mut GeomDag) {
     }
 
     // Apply dead node removal
-    dag.rewire_dead(&dead_mask.iter().map(|&b| b != 0).collect::<Vec<_>>());
+    if let Err(e) = dag.rewire_dead(&dead_mask.iter().map(|&b| b != 0).collect::<Vec<_>>()) {
+        eprintln!("Warning: DAG rewire_dead failed: {}", e);
+    }
 
     // Apply contractions
     for (old_a, old_b, new_node) in contract_pairs {
-        dag.replace_contracted(old_a, old_b, new_node);
+        if let Err(e) = dag.replace_contracted(old_a, old_b, new_node) {
+            eprintln!("Warning: DAG replace_contracted failed: {}", e);
+        }
     }
 }
 

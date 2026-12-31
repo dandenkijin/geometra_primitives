@@ -22,7 +22,7 @@ pub mod mir;      // NEW: Mid-Level Target-Parameterized IR
 pub mod hir_to_mir; // NEW: HIR -> MIR lowering
 
 pub use multivector::Multivector;
-pub use dag::{GeomDag, GeomNode, GeomEdge, GeomOp, NodeId, Invariance, LatencyClass, BackendHint, NodeAttrs, build_dag_from_ast};
+pub use dag::{GeomDag, GeomNode, GeomEdge, GeomOp, NodeId, Invariance, LatencyClass, BackendHint, NodeAttrs, DagError, build_dag_from_ast};
 pub use prune::prune_metric;
 pub use invariance::{annotate_invariance, annotate_full, infer_backend_hint, infer_latency_class};
 pub use lower_classical::{lower_dag_to_classical, ClassicalIR, ClassicalOp, Reg, TcMemoryLayout};
