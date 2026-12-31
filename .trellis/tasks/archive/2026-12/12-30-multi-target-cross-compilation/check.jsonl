@@ -1,0 +1,7 @@
+{"file": ".trellis/spec/backend/testing.md", "reason": "Testing patterns for IR backends: cross-compilation verification, assembly inspection, object emission"}
+{"file": "src/codegen/cranelift.rs", "reason": "Current Cranelift backend to refactor for target-agnostic lowering and multi-target emission"}
+{"file": "src/target/descriptor.rs", "reason": "Existing TargetMachineDescriptor to extend with build_isa() and presets"}
+{"file": "src/main.rs", "reason": "CLI entry point for --target integration and cross-compilation mode"}
+{"file": "Cargo.toml", "reason": "Cranelift dependencies need all-arch feature enabled"}
+{"file": "src/ir/multivector.rs", "reason": "Reference multivector operations for validating emitted code correctness"}
+{"file": "src/ir/backend/x86_64/implementation.rs", "reason": "Legacy x86_64 backend for reference patterns during refactoring"}
